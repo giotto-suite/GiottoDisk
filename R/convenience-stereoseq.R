@@ -202,6 +202,7 @@ setMethod(
                         bin_coords = bin_coords,
                         negative_y = negative_y,
                         spat_unit  = spat_unit,
+                        bin_size   = bin_size,
                         verbose    = verbose
                     )
                 } else {
@@ -216,6 +217,12 @@ setMethod(
                     )
                 }
                 g <- GiottoClass::setGiotto(g, sl, verbose = verbose)
+            }
+            if (type == "bin" && !is.null(bin_coords)) {
+                g <- GiottoClass::addCellMetadata(g, spat_unit = spat_unit,
+                    feat_type = "rna",
+                    new_metadata = .stereoseq_bin_grid(bin_coords, bin_size),
+                    by_column = TRUE, column_cell_ID = "cell_ID")
             }
 
             # binpoints (disk)
@@ -450,16 +457,18 @@ importStereoSeqDisk <- function(
 # Parent-bin columns between the bin units of one object. SAW writes binN
 # coordinates as origin-aligned multiples of N, so a binM bin at (x, y) lies in
 # the binN bin at (x %/% N * N, y %/% N * N) whenever N is a multiple of M.
-# Coordinates come from each unit's raw spatlocs (y un-negated); the columns
-# go through `.add_parent_units`.
+# Those coordinates are each unit's raw spatlocs (y un-negated) less half its
+# bin size, the spatlocs being bin centres; the columns go through
+# `.add_parent_units`.
 .stereoseq_add_parent_bins <- function(gobject, bin_sizes, negative_y = TRUE,
                                        verbose = NULL) {
     n <- as.integer(sub("^bin", "", bin_sizes))
-    xy <- lapply(bin_sizes, function(su) {
-        sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = su,
+    xy <- lapply(seq_along(bin_sizes), function(i) {
+        sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = bin_sizes[[i]],
             name = "raw", output = "data.table")
         y <- if (isTRUE(negative_y)) -sl$sdimy else sl$sdimy
-        list(id = sl$cell_ID, x = sl$sdimx, y = y)
+        list(id = sl$cell_ID, x = round(sl$sdimx - n[[i]] / 2),
+            y = round(y - n[[i]] / 2))
     })
     for (i in seq_along(bin_sizes)) {
         parents <- which(n > n[i] & n %% n[i] == 0L)
@@ -480,10 +489,12 @@ importStereoSeqDisk <- function(
 
 # Build a spatLocsObj from the (x, y) -> bin_ID map captured during ingest.
 # Mirrors `.stereoseq_build_spatlocs()`'s bin branch in Giotto exactly --
-# same `bin_<id>` naming, same y flip -- so IDs line up with the expression
-# store column names whichever path produced them.
+# same `bin_<id>` naming, bins at their centre (the map's x and y plus half
+# the bin size), same y flip -- so IDs line up with the expression store
+# column names whichever path produced them.
 .stereoseq_spatlocs_from_coords <- function(
-    bin_coords, negative_y = TRUE, spat_unit = NULL, verbose = NULL
+    bin_coords, negative_y = TRUE, spat_unit = NULL, bin_size = spat_unit,
+    verbose = NULL
 ) {
     x <- y <- bin_ID <- cell_ID <- NULL  # data.table vars
 
@@ -498,10 +509,11 @@ importStereoSeqDisk <- function(
     }
     spat_locs[, cell_ID := paste0("bin_", bin_ID)]
     spat_locs <- spat_locs[, .(cell_ID, x, y)]
-    spat_locs[, x := as.integer(x)]
-    spat_locs[, y := as.integer(y)]
+    half <- as.numeric(sub("^bin", "", bin_size)) / 2
+    spat_locs[, x := as.numeric(x) + half]
+    spat_locs[, y := as.numeric(y) + half]
     if (isTRUE(negative_y)) {
-        spat_locs[, y := 0L - y]
+        spat_locs[, y := 0 - y]
     }
 
     GiottoUtils::vmsg(.v = verbose,
@@ -514,5 +526,17 @@ importStereoSeqDisk <- function(
         spat_unit   = spat_unit,
         provenance  = spat_unit,
         verbose     = FALSE
+    )
+}
+
+# The bins' grid position as cell metadata, as `.stereoseq_bin_grid()` in
+# Giotto: array_row and array_col, the bin's lowest y and x over the bin size.
+# `bin_coords`: x, y and bin_ID per bin.
+.stereoseq_bin_grid <- function(bin_coords, bin_size) {
+    n <- as.numeric(sub("^bin", "", bin_size))
+    data.table::data.table(
+        cell_ID   = paste0("bin_", bin_coords$bin_ID),
+        array_row = as.integer(bin_coords$y %/% n),
+        array_col = as.integer(bin_coords$x %/% n)
     )
 }
