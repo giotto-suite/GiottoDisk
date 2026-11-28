@@ -103,6 +103,11 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- `analyzeData(<store>, localMoranParam, network =)`: local Moran's I and its
+  z-score streamed over the windows of the spatial smoothing walk with
+  Giotto's `local_moran_values()`, written to two stores; equals Giotto's
+  in-memory method, so `Giotto::runLocalMoran()` runs on disk-backed objects.
+  The neighbour means are never stored. Requires Giotto 4.3.8.
 - `analyzeData(<store>, featStatsParam, groups =, stats =)` takes `"sum3"`
   and `"sum4"` (sums of cubes and fourth powers), streamed in the same pass
   as the other accumulators, matching GiottoClass's in-memory method. The
