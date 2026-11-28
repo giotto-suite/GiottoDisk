@@ -107,7 +107,7 @@
   z-score streamed over the windows of the spatial smoothing walk with
   Giotto's `local_moran_values()`, written to two stores; equals Giotto's
   in-memory method, so `Giotto::runLocalMoran()` runs on disk-backed objects.
-  The neighbour means are never stored. Needs Giotto with `localMoranParam`.
+  The neighbour means are never stored. Requires Giotto 4.3.8.
 - `analyzeData(<store>, featStatsParam, groups =, stats =)` takes `"sum3"`
   and `"sum4"` (sums of cubes and fourth powers), streamed in the same pass
   as the other accumulators, matching GiottoClass's in-memory method. The
