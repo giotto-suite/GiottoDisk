@@ -49,9 +49,11 @@ setMethod("analyzeData",
 #'   taken per (feature, group) instead of over every cell, and the result gains
 #'   `group` and `n_cells` columns.
 #' @param stats optional character vector of accumulators to compute, any of
-#'   `"sum"`, `"sumsq"`, `"nnz"`, `"sum_det"`. Grouped path only. Emitted
-#'   columns are whichever the requested accumulators support, so asking for
-#'   less genuinely scans for less. Defaults to all four.
+#'   `"sum"`, `"sumsq"`, `"nnz"`, `"sum_det"`, `"sum3"`, `"sum4"`. Grouped
+#'   path only. Emitted columns are whichever the requested accumulators
+#'   support, so asking for less genuinely scans for less. Defaults to the
+#'   first four; `"sum3"` and `"sum4"` add the columns `sum3` and `sum4` (sums
+#'   of cubes and fourth powers), as GiottoClass's in-memory method does.
 #' @param ... additional arguments (none used).
 #' @returns A `data.table`, one row per feature, or per (feature, group) when
 #'   `groups` is supplied.
@@ -217,7 +219,8 @@ setMethod("analyzeData",
     stats = c("sum", "sumsq", "nnz", "sum_det")) {
     k <- pos <- NULL   # NSE bindings
 
-    stats <- match.arg(stats, several.ok = TRUE)
+    stats <- match.arg(stats, several.ok = TRUE,
+        choices = c("sum", "sumsq", "nnz", "sum_det", "sum3", "sum4"))
 
     n_cells <- as.integer(pe@n_cells)
     n_genes <- as.integer(pe@n_genes)
@@ -287,6 +290,8 @@ setMethod("analyzeData",
             out[, "sd" := sqrt(gene_var)]
         }
     }
+    if ("sum3" %in% stats) out[, "sum3" := as.numeric(acc$sum3)]
+    if ("sum4" %in% stats) out[, "sum4" := as.numeric(acc$sum4)]
     if ("nnz" %in% stats) {
         gene_nnz <- as.numeric(acc$nnz)
         out[, "nr_cells" := as.integer(gene_nnz)]

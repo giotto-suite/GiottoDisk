@@ -19,9 +19,11 @@ taken per (feature, group) instead of over every cell, and the result gains
 \code{group} and \code{n_cells} columns.}
 
 \item{stats}{optional character vector of accumulators to compute, any of
-\code{"sum"}, \code{"sumsq"}, \code{"nnz"}, \code{"sum_det"}. Grouped path only. Emitted
-columns are whichever the requested accumulators support, so asking for
-less genuinely scans for less. Defaults to all four.}
+\code{"sum"}, \code{"sumsq"}, \code{"nnz"}, \code{"sum_det"}, \code{"sum3"}, \code{"sum4"}. Grouped
+path only. Emitted columns are whichever the requested accumulators
+support, so asking for less genuinely scans for less. Defaults to the
+first four; \code{"sum3"} and \code{"sum4"} add the columns \code{sum3} and \code{sum4} (sums
+of cubes and fourth powers), as GiottoClass's in-memory method does.}
 }
 \value{
 A \code{data.table}, one row per feature, or per (feature, group) when

@@ -260,3 +260,26 @@ test_that("a union folds exactly when a window covers a whole substore", {
     expect_equal(.fsg(u, grp, stats = c("sum", "nnz")), whole)
     expect_equal(whole$mean_expr, .ref_grouped(log2(m_u + 1), grp)$mean)
 })
+
+
+test_that("sum3 and sum4 match the in-memory power sums and fold across windows", {
+    skip_if_not_installed("Giotto")
+    mat <- .rand_counts(n_genes = 20L, n_cells = 90L, density = 0.4, seed = 41L)
+    pe <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
+    grp <- stats::setNames(rep(c("a", "b", "c"), length.out = ncol(mat)),
+        colnames(mat))
+    pick <- function(k) mat[, names(grp)[grp == k], drop = FALSE]
+    ref3 <- as.numeric(vapply(c("a", "b", "c"),
+        function(k) Matrix::rowSums(pick(k)^3), numeric(nrow(mat))))
+    ref4 <- as.numeric(vapply(c("a", "b", "c"),
+        function(k) Matrix::rowSums(pick(k)^4), numeric(nrow(mat))))
+
+    one <- .fsg(pe, grp, stats = c("sum", "sum3", "sum4"))
+    expect_equal(one$sum3, ref3)
+    expect_equal(one$sum4, ref4)
+    expect_false(any(c("sum3", "sum4") %in% names(.fsg(pe, grp))))
+    for (win in c(13L, 89L)) {
+        withr::local_options(list(giottodisk.chunk_size = win))
+        expect_equal(.fsg(pe, grp, stats = c("sum", "sum3", "sum4")), one)
+    }
+})

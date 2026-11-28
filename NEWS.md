@@ -103,6 +103,10 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- `analyzeData(<store>, featStatsParam, groups =, stats =)` takes `"sum3"`
+  and `"sum4"` (sums of cubes and fourth powers), streamed in the same pass
+  as the other accumulators, matching GiottoClass's in-memory method. The
+  default accumulators are unchanged.
 - `processData(<store>, normParam("library", scalefactor = "median"))`
   scales each cell to the median library size of the cells, as Giotto's
   in-memory methods do (needs a Giotto with the same option).
