@@ -126,6 +126,11 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- Readers and PCA no longer fail with `unable to find an inherited method for
+  function '.store_nostate'` (or a later, unrelated error) when a forked worker
+  dies. Forked steps run `gc()` first, so leftover mirai contexts are not
+  finalized in a child, where they abort it, and a child that exits without a
+  result now stops with an error saying so.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.
