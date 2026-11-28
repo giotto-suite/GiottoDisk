@@ -518,8 +518,8 @@
             )
         }
         counts <- if (.Platform$OS.type == "unix") {
-            parallel::mclapply(seq_len(workers), run_one,
-                mc.cores = workers, mc.preschedule = FALSE)
+            .fork_safely(parallel::mclapply(seq_len(workers), run_one,
+                mc.cores = workers, mc.preschedule = FALSE))
         } else {
             GiottoUtils::lapply_flex(seq_len(workers), run_one,
                 cores = workers, future.seed = NULL)

@@ -250,12 +250,11 @@ tenxZarrTxInput <- function(zarr_path) {
 # worker (mclapply runs in the session itself when mc.cores = 1).
 .mclapply_fresh <- function(X, FUN, workers) {
     if (workers > 1L) {
-        return(parallel::mclapply(X, FUN, mc.cores = workers,
-            mc.preschedule = FALSE))
+        return(.fork_safely(parallel::mclapply(X, FUN, mc.cores = workers,
+            mc.preschedule = FALSE)))
     }
     lapply(X, function(x) {
-        job <- parallel::mcparallel(FUN(x))
-        parallel::mccollect(job)[[1L]]
+        .fork_safely(parallel::mccollect(parallel::mcparallel(FUN(x))))[[1L]]
     })
 }
 

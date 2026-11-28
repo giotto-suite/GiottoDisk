@@ -598,8 +598,8 @@ NULL
 # inherits copy-on-write and a socket daemon only has after loading the package.
 .pe_band_lapply <- function(bands, f, n_workers = .par_workers()) {
     if (.Platform$OS.type == "unix" && n_workers > 1L) {
-        parallel::mclapply(bands, f,
-            mc.cores = n_workers, mc.preschedule = TRUE)
+        .fork_safely(parallel::mclapply(bands, f,
+            mc.cores = n_workers, mc.preschedule = TRUE))
     } else {
         lapply(bands, f)
     }

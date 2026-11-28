@@ -574,6 +574,21 @@ setMethod(
     1L
 }
 
+# Evaluates `expr`, a forked map (`parallel::mclapply()` / `mccollect()`).
+# gc() first: objects that are already garbage are then finalized in this
+# session, not in a child, where some finalizers abort (nanonext contexts
+# left by a mirai plan). A child that dies without a result stops with an
+# error rather than leaving NULL in its place.
+.fork_safely <- function(expr) {
+    gc(verbose = FALSE)
+    withCallingHandlers(expr, warning = function(w) {
+        if (grepl("did not deliver", conditionMessage(w), fixed = TRUE)) {
+            stop("[GiottoDisk] a forked worker exited without a result: ",
+                conditionMessage(w), call. = FALSE)
+        }
+    })
+}
+
 # At most `n` workers, as many as fit the memory budget. A worker starts as
 # a copy of this session and grows to about three times its R heap.
 .workers_in_budget <- function(n) {
@@ -677,10 +692,10 @@ setMethod(
     # function loads the namespace in the worker, so sibling internals
     # resolve lexically and every cross-package call here is `::`-qualified.
     if (n_workers > 1L && .Platform$OS.type == "unix") {
-        res <- do.call(parallel::mclapply, c(
+        res <- .fork_safely(do.call(parallel::mclapply, c(
             list(X = seq_along(ranges), FUN = .storewrite_h5_batch,
                  mc.cores = n_workers, mc.preschedule = TRUE),
-            args))
+            args)))
         errs <- vapply(res, inherits, logical(1L), "try-error")
         if (any(errs)) {
             msg <- attr(res[[which(errs)[1L]]], "condition")$message
