@@ -377,3 +377,19 @@ test_that("margins see a queued op and refuse dims", {
     # a caller passing dims = 2 means something this cannot do
     expect_error(rowSums(pe, dims = 2), "dims")
 })
+
+test_that("as(store, \"dgCMatrix\") reads past the dgcmatrix guard; storeRead keeps it", {
+    set.seed(9)
+    m <- Matrix::rsparsematrix(150, 120, 0.1)
+    dimnames(m) <- list(paste0("g", 1:150), paste0("c", 1:120))
+    pe <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m)
+    withr::local_options(giottodisk.dgc_max_rows = 100L,
+        giottodisk.dgc_max_cols = 100L)
+    expect_error(storeRead(pe, output = "dgcmatrix"), "max_rows")
+    x <- as(pe, "dgCMatrix")
+    expect_s4_class(x, "dgCMatrix")
+    expect_equal(as.matrix(x[rownames(m), colnames(m)]), as.matrix(m),
+        ignore_attr = TRUE)
+    sub <- as(pe[c("g3", "g7"), , drop = FALSE], "dgCMatrix")
+    expect_identical(dim(sub), c(2L, 120L))
+})
