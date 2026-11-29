@@ -2,13 +2,14 @@
 #' @include stream-spatialSmooth.R
 NULL
 
-# stream-localMoran ####
+# stream-localAutoCor ####
 #
-# analyzeData(parquetExprBase, localMoranParam) -- streaming local Moran's I.
+# analyzeData(parquetExprBase, localAutoCorParam) -- streaming local spatial
+# autocorrelation: local Moran's I, Getis-Ord Gi and Gi*.
 #
-# The statistic is Giotto's (local_moran_values()), not a re-implementation.
-# It needs, per cell, the cell's values and its neighbour mean, and per
-# feature, power sums over all cells:
+# The statistics are Giotto's (local_autocor_values()), not re-implementations.
+# They need, per cell, the cell's values, its neighbour mean and its number of
+# neighbours, and per feature, power sums over all cells:
 #
 #   pass 1  the power sums: featStatsParam with one group (sum .. sum4)
 #   pass 2  the windows of the spatial smoothing walk (.pe_smooth_prepare,
@@ -21,30 +22,31 @@ NULL
 # walk, so the statistic and the z-score are two walks over the same windows.
 # Both outputs are dense (a feature that is zero in a cell still has a value
 # there): narrow the store to the features of interest first (`x[feats, ]`),
-# as runLocalMoran() does. Cells without neighbours and features without
+# as runLocalAutoCor() does. Cells without neighbours and features without
 # variation hold NA, as in memory.
 
-#' @name analyzeData-localMoranParam
-#' @rdname analyzeData-localMoranParam
-#' @title Streaming local Moran's I
+#' @name analyzeData-localAutoCorParam
+#' @rdname analyzeData-localAutoCorParam
+#' @title Streaming local spatial autocorrelation
 #' @description
-#' [GiottoClass::analyzeData()] method for a [Giotto::localMoranParam-class]
-#' on a disk-backed expression store: local Moran's I per cell and feature
-#' and its z-score, computed window by window over the spatial network with
-#' Giotto's [Giotto::local_moran_values()], so the results equal the
-#' in-memory method. Usually reached through [Giotto::runLocalMoran()].
+#' [GiottoClass::analyzeData()] method for a [Giotto::localAutoCorParam-class]
+#' on a disk-backed expression store: local Moran's I, Getis-Ord Gi or Gi*
+#' per cell and feature and its z-score, computed window by window over the
+#' spatial network with Giotto's [Giotto::local_autocor_values()], so the
+#' results equal the in-memory method. Usually reached through
+#' [Giotto::runLocalAutoCor()].
 #' @param x a `parquetExprBase` store, narrowed to the features to compute.
-#' @param param a [Giotto::localMoranParam-class].
+#' @param param a [Giotto::localAutoCorParam-class].
 #' @param network the spatial network as a `parquetEdgeStore`.
 #' @param ... additional arguments (none used).
 #' @returns A list of two stores with the cells and features of `x`:
-#'   `statistic` (local Moran's I) and `z` (its z-score).
-#' @importClassesFrom Giotto localMoranParam
-#' @importFrom Giotto local_moran_values
+#'   `statistic` and `z` (its z-score).
+#' @importClassesFrom Giotto localAutoCorParam
+#' @importFrom Giotto local_autocor_values
 #' @importFrom GiottoClass spatialSmoothParam
 #' @export
 setMethod("analyzeData",
-    signature(x = "parquetExprBase", param = "localMoranParam"),
+    signature(x = "parquetExprBase", param = "localAutoCorParam"),
     function(x, param, ..., network) {
         feat_ids <- x@feat_ids
         cell_ids <- x@cell_ids
@@ -59,10 +61,14 @@ setMethod("analyzeData",
             network)
         on.exit(unlink(prep$tmp, recursive = TRUE), add = TRUE)
         # per cell, in the walk's (source) order: squared normalized weights,
-        # and no neighbours (smoothing = 1 keeps such a cell's own value)
+        # neighbours, and no neighbours (smoothing = 1 keeps such a cell's
+        # own value)
         w2 <- Matrix::colSums(prep$Mo * prep$Mo)
         isolated <- Matrix::diag(prep$Mo) == 1
-        variance <- param$variance %null% "conditional"
+        A <- prep$Mo
+        Matrix::diag(A) <- 0
+        degree <- Matrix::colSums(A != 0)
+        rm(A)
 
         window <- function(i) {
             w <- prep$windows[[i]]
@@ -76,8 +82,8 @@ setMethod("analyzeData",
             } else {
                 .pe_lm_dense(b$S, feat_ids, NULL, length(tgt))
             }
-            lm <- local_moran_values(own, lag, sums, n = n, w2 = w2[tgt],
-                isolated = isolated[tgt], variance = variance)
+            lm <- local_autocor_values(param, own, lag, sums, n = n,
+                w2 = w2[tgt], degree = degree[tgt], isolated = isolated[tgt])
             list(lm = lm, vp = prep$ord[tgt])
         }
         write_part <- function(part) {

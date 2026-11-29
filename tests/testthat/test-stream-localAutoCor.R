@@ -1,5 +1,6 @@
-# analyzeData(parquetExprBase, localMoranParam): local Moran's I streamed over
-# the smoothing walk must equal Giotto's in-memory method.
+# analyzeData(parquetExprBase, localAutoCorParam): local Moran's I, Getis-Ord
+# Gi and Gi* streamed over the smoothing walk must equal Giotto's in-memory
+# method.
 
 .lm_objects <- function(G = 12L, N = 150L, seed = 11L, envir = parent.frame()) {
     withr::local_options(giotto.check_valid = FALSE, giotto.verbose = FALSE,
@@ -21,10 +22,10 @@
         k = 6L, verbose = FALSE))
 }
 
-test_that("streamed local Moran's I equals the in-memory method", {
+test_that("streamed local statistics equal the in-memory method", {
     skip_if_not_installed("Giotto")
-    skip_if_not(methods::isClass("localMoranParam"),
-        "Giotto without local Moran's I")
+    skip_if_not(methods::isClass("localGetisOrdParam"),
+        "Giotto without the local autocorrelation family")
     g <- .lm_objects()
     st <- GiottoClass::getExpression(g, values = "normalized",
         output = "exprObj")[]
@@ -39,8 +40,13 @@ test_that("streamed local Moran's I equals the in-memory method", {
             max_cols = Inf))
         m[feats, colnames(x)]
     }
-    for (v in c("conditional", "total")) for (w in c(FALSE, TRUE)) {
-        p <- Giotto::localAutoCorParam("moran", weighted = w, variance = v)
+    params <- list(
+        Giotto::localAutoCorParam("moran"),
+        Giotto::localAutoCorParam("moran", weighted = TRUE, variance = "total"),
+        Giotto::localAutoCorParam("gi"),
+        Giotto::localAutoCorParam("gi", weighted = TRUE),
+        Giotto::localAutoCorParam("gi*"))
+    for (p in params) {
         ref <- GiottoClass::analyzeData(x, p, network = edges)
         # one window, then windows small enough to need the network-order
         # rewrite of the (randomly ordered) cells
