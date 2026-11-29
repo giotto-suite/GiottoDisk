@@ -24,7 +24,7 @@ Imports:
     data.table (>= 1.12.2),
     digest,
     dplyr,
-    Giotto (>= 4.3.8),
+    Giotto (>= 4.3.9),
     GiottoClass (>= 0.8.0),
     GiottoUtils (>= 0.2.9),
     igraph,
@@ -133,7 +133,7 @@ Collate:
     'stream-filter.R'
     'stream-labelProportions.R'
     'stream-spatialSmooth.R'
-    'stream-localMoran.R'
+    'stream-localAutoCor.R'
     'stream-markers.R'
     'stream-motif.R'
     'stream-neighborhoodPCA.R'
