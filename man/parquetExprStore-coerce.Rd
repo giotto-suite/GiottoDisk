@@ -11,9 +11,10 @@
 \code{dgCMatrix}
 }
 \description{
-Materializes through \code{storeRead(output = "dgcmatrix")}, so
-narrow the store first (\code{store[feats, ]}) rather than coercing a whole
-dataset.
+Reads the store into memory through \code{storeRead(output = "dgcmatrix")}, without its size guard (\code{giottodisk.dgc_max_rows} /
+\code{giottodisk.dgc_max_cols}): coercing is an explicit request for the values
+in memory. Narrow the store first (\code{store[feats, ]}) rather than coercing a
+whole dataset.
 }
 \section{Transpose}{
 

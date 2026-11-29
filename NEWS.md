@@ -103,6 +103,11 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- `as(<store>, "dgCMatrix")` reads the store into memory without the size
+  guard of `storeRead(output = "dgcmatrix")` (`giottodisk.dgc_max_rows` /
+  `_cols`): coercing is an explicit request for the values. Code written for
+  in-memory matrices can call `as(x[feats, , drop = FALSE], "dgCMatrix")` on
+  either kind of input; narrow the store first.
 - `analyzeData(<store>, localAutoCorParam, network =)`: local Moran's I,
   Getis-Ord Gi or Gi* and their z-scores, streamed over the windows of the
   spatial smoothing walk with Giotto's `local_autocor_values()`, written to two

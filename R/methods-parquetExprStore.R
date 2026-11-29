@@ -1233,20 +1233,27 @@ setMethod("cbind2",
 # the single and union stores together, since both answer `"dgcmatrix"`.
 #
 # This materializes, so it is the caller's job to narrow first --
-# `store[feats, ]` -- rather than coerce a whole atlas. Note that the
+# `store[feats, ]` -- rather than coerce a whole atlas. The coercion is an
+# explicit request for the values in memory, so it does not apply the
+# `giottodisk.dgc_max_rows` / `_cols` guard of `storeRead(output =
+# "dgcmatrix")`, which stops accidental reads: code written for in-memory
+# matrices (the GiottoConnect tools, Giotto's in-memory methods) calls
+# `as(x[feats, , drop = FALSE], "dgCMatrix")` on either kind of input. Note that the
 # `t_flex()` step above still has no route for a store, so `spatValues()` is
 # not unblocked by this alone; that needs a lazy orientation flip.
 
 #' @name parquetExprStore-coerce
 #' @title Coerce an expression store to a sparse matrix
-#' @description Materializes through `storeRead(output = "dgcmatrix")`, so
-#' narrow the store first (`store[feats, ]`) rather than coercing a whole
-#' dataset.
+#' @description Reads the store into memory through `storeRead(output =
+#' "dgcmatrix")`, without its size guard (`giottodisk.dgc_max_rows` /
+#' `giottodisk.dgc_max_cols`): coercing is an explicit request for the values
+#' in memory. Narrow the store first (`store[feats, ]`) rather than coercing a
+#' whole dataset.
 #' @returns `dgCMatrix`
 NULL
 
 setAs("parquetExprBase", "dgCMatrix", function(from) {
-    storeRead(from, output = "dgcmatrix")
+    storeRead(from, output = "dgcmatrix", max_rows = Inf, max_cols = Inf)
 })
 
 
