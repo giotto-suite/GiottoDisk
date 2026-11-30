@@ -87,7 +87,7 @@ setMethod("analyzeData",
 
         # Back-translate group integer IDs to character cell_IDs.
         used_groups <- unique(counts_dt$group)
-        group_map <- storeRead(x@nodes) |>
+        group_map <- .edge_nodes(x) |>
             dplyr::filter(int_id %in% !!used_groups) |>
             dplyr::select(int_id, node_id) |>
             dplyr::collect() |>
