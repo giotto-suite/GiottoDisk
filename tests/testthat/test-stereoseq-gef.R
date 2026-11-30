@@ -675,3 +675,45 @@ test_that("load_binpoints() keeps bin1 on disk and sums it per polygon", {
     expect_equal(nrow(bp10), sum(Matrix::colSums(m) > 0))
     expect_equal(ext(bp10)$xmax, ext(bp)$xmax * 10)
 })
+
+test_that("load_transcripts() writes the bin1 spots as points at their center", {
+    skip_if_not_installed("Giotto")
+    withr::local_options(list(tilework.warn_sequential = FALSE,
+                              giottodisk.gef_batch_rows = 7))
+    set.seed(7)
+    g1 <- expand.grid(c = 0:5, r = 0:5)
+    coords <- data.frame(x = g1$c, y = g1$r)
+    m <- Matrix::rsparsematrix(3L, nrow(coords), 0.5,
+        rand.x = function(n) sample(1:5, n, replace = TRUE))
+    rownames(m) <- c("aaa", "bbb", "ccc")
+    ss <- withr::local_tempdir()
+    proj <- withr::local_tempdir()
+    dir.create(file.path(ss, "feature_expression"))
+    suppressMessages(.write_bin_gef(m,
+        file.path(ss, "feature_expression", "SAMPLE.tissue.gef"),
+        bin_key = "bin1", coords = coords))
+    r <- importStereoSeqDisk(ss, backend = proj)
+
+    tx <- storeRead(suppressMessages(r$load_transcripts(output = "store",
+        verbose = FALSE)), output = "tibble")
+    rec <- .gef_records(m)
+    expect_equal(nrow(tx), nrow(rec))
+    got <- data.table::data.table(feat_ID = tx$feat_ID, x = tx$x_index - 0.5,
+        y = -tx$y_index - 0.5, count = as.integer(tx$count))
+    exp <- data.table::data.table(feat_ID = rownames(m)[rec$gene_row],
+        x = as.numeric(coords$x[rec$cell_col]),
+        y = as.numeric(coords$y[rec$cell_col]), count = rec$count)
+    data.table::setorder(got, feat_ID, x, y)
+    data.table::setorder(exp, feat_ID, x, y)
+    expect_equal(as.data.frame(got), as.data.frame(exp))
+
+    g <- suppressMessages(r$create_gobject(load_expression = FALSE,
+        load_image = FALSE, load_mask = FALSE, load_transcripts = TRUE,
+        verbose = FALSE))
+    gp <- GiottoClass::getFeatureInfo(g, feat_type = "rna",
+        return_giottoPoints = TRUE)
+    expect_s4_class(gp, "giottoPoints")
+    expect_error(r$create_gobject(load_expression = FALSE, load_image = FALSE,
+        load_mask = FALSE, load_transcripts = TRUE, load_binpoints = TRUE),
+        "`load_binpoints` and `load_transcripts` both")
+})

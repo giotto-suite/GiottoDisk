@@ -114,6 +114,12 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- The Stereo-seq disk reader's `create_gobject()` takes `load_transcripts`, and
+  the reader has `$load_transcripts()`: the bin1 spots of the bin GEF as a
+  tiled points store of feature type `"rna"`, one point per spot and gene at
+  the spot's center, with the spot's count of that gene as `count`. The GEF
+  is read in gene chunks of about `giottodisk.gef_batch_rows` records. It
+  cannot be combined with `load_binpoints`.
 - `as(<store>, "dgCMatrix")` reads the store into memory without the size
   guard of `storeRead(output = "dgcmatrix")` (`giottodisk.dgc_max_rows` /
   `_cols`): coercing is an explicit request for the values. Code written for
