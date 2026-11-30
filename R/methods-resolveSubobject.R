@@ -427,7 +427,16 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @export
 setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
     function(coordinator, gobject, view, spat_unit = NULL, feat_type = NULL,
-             ...) {
+             ids = NULL, ...) {
+        # a set already decided (a multi's share for one sample): wrap it,
+        # in the arrow Table form `id_filter` joins against
+        if (!is.null(ids)) {
+            keep <- structure(list2env(list(vector = as.character(ids)),
+                parent = emptyenv()), class = "viewKeep")
+            delayedAssign("arrow", arrow::arrow_table(cell_ID = keep$vector),
+                assign.env = keep)
+            return(keep)
+        }
         if (is.null(view) || length(view@steps) == 0L) return(NULL)
         q <- .surviving_ids_query(view, gobject, spat_unit = spat_unit,
             feat_type = feat_type)

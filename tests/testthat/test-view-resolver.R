@@ -179,6 +179,28 @@ test_that("resolveKeep: NULL when the view narrows nothing", {
     expect_null(GiottoClass::resolveKeep(parquetCoordinator(), NULL, .mk_view()))
 })
 
+test_that("resolveKeep: a set already decided is wrapped, not evaluated", {
+    # a giottoMulti hands each child its share this way; the view is not read
+    g <- .mk_backed_poly_gobject(10L)
+    v <- .mk_view(.vfilter(region == "tumor"))
+    k <- GiottoClass::resolveKeep(parquetCoordinator(), g, v,
+        ids = c("c2", "c4"))
+    expect_identical(k$vector, c("c2", "c4"))
+    expect_identical(dplyr::collect(k$arrow)$cell_ID, c("c2", "c4"))
+
+    # and a leaf narrows to it
+    gp <- GiottoClass::getPolygonInfo(g, return_giottoPolygon = TRUE)
+    out <- GiottoClass::resolveRecipe(gp, parquetCoordinator(), keep = k,
+        view = v)
+    expect_setequal(spatIDs(out), c("c2", "c4"))
+
+    # an empty set keeps nothing
+    k0 <- GiottoClass::resolveKeep(parquetCoordinator(), g, v,
+        ids = character())
+    expect_length(spatIDs(GiottoClass::resolveRecipe(gp, parquetCoordinator(),
+        keep = k0, view = v)), 0L)
+})
+
 test_that("resolveKeep: the arrow form is a lazy plan, vector a promise", {
     # the backed polygon store is the filter owner here, so its surviving
     # key column is contributed as a query rather than read
