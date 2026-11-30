@@ -1040,6 +1040,8 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     checkmate::assert_class(gsource, "gsource")
     output <- match.arg(output, choices = c("giottoPoints", "store"))
     GiottoUtils::package_check("arrow")
+    version <- tolower(version)
+    if (identical(version, "default")) version <- "v6"
 
     path <- .cosmx_ensure_parquet(path, version = version, verbose = verbose)
 

@@ -146,6 +146,9 @@
   dies. Forked steps run `gc()` first, so leftover mirai contexts are not
   finalized in a child, where they abort it, and a child that exits without a
   result now stops with an error saying so.
+- `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with
+  `version = "default"` (the default) failed to load transcripts
+  (`'arg' should be one of "v6", "legacy"`). `"default"` now reads them as `"v6"`.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

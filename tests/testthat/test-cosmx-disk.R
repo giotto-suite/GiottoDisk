@@ -81,6 +81,19 @@ test_that("control probes are split out by the default split_keyword", {
     nrow(storeRead(gp@spatVector, output = "tibble"))
 }
 
+test_that("version \"default\" reads the transcripts as v6", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    expected <- .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    p <- tempfile("cosmx_proj_")
+    dir.create(p)
+    g <- suppressWarnings(suppressMessages(
+        importCosMxDisk(d, backend = p)$create_gobject(
+            load_transcripts = TRUE, verbose = FALSE)))
+    expect_equal(.tx_count(g, "rna"), sum(expected[c("GENEA", "GENEB")]))
+})
+
 test_that("load_transcripts writes every detection, split by feat_type", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
