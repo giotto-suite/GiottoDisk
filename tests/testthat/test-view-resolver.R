@@ -179,26 +179,28 @@ test_that("resolveKeep: NULL when the view narrows nothing", {
     expect_null(GiottoClass::resolveKeep(parquetCoordinator(), NULL, .mk_view()))
 })
 
-test_that("resolveKeep: a set already decided is wrapped, not evaluated", {
-    # a giottoMulti hands each child its share this way; the view is not read
+test_that("resolveKeep: a child's share is derived in arrow, in local IDs", {
+    # a multi's set (here only bound), then one child's share of it
+    from <- GiottoClass::resolveKeep(parquetCoordinator(), NULL, NULL,
+        bound = c("a::c2", "a::c4", "b::c1", "ab::c9"))
+    share <- GiottoClass::resolveKeep(parquetCoordinator(), NULL, NULL,
+        from = from, sample = "a")
+    # still an arrow plan: no R strings at the handover
+    expect_s3_class(share$arrow, "arrow_dplyr_query")
+    expect_setequal(dplyr::collect(share$arrow)$cell_ID, c("c2", "c4"))
+    expect_setequal(share$vector, c("c2", "c4"))
+
+    # and a backed leaf narrows to it, including to nothing
     g <- .mk_backed_poly_gobject(10L)
     v <- .mk_view(.vfilter(region == "tumor"))
-    k <- GiottoClass::resolveKeep(parquetCoordinator(), g, v,
-        ids = c("c2", "c4"))
-    expect_identical(k$vector, c("c2", "c4"))
-    expect_identical(dplyr::collect(k$arrow)$cell_ID, c("c2", "c4"))
-
-    # and a leaf narrows to it
     gp <- GiottoClass::getPolygonInfo(g, return_giottoPolygon = TRUE)
-    out <- GiottoClass::resolveRecipe(gp, parquetCoordinator(), keep = k,
+    out <- GiottoClass::resolveRecipe(gp, parquetCoordinator(), keep = share,
         view = v)
     expect_setequal(spatIDs(out), c("c2", "c4"))
-
-    # an empty set keeps nothing
-    k0 <- GiottoClass::resolveKeep(parquetCoordinator(), g, v,
-        ids = character())
+    none <- GiottoClass::resolveKeep(parquetCoordinator(), NULL, NULL,
+        from = from, sample = "z")
     expect_length(spatIDs(GiottoClass::resolveRecipe(gp, parquetCoordinator(),
-        keep = k0, view = v)), 0L)
+        keep = none, view = v)), 0L)
 })
 
 test_that("resolveKeep: the arrow form is a lazy plan, vector a promise", {
@@ -726,4 +728,17 @@ test_that("multi: a filter and a crop intersect", {
     clus1 <- unique(cm$cell_ID[cm$leiden_clus == 1])
     v <- .mk_view(.vfilter(leiden_clus == 1), .vcrop(box))
     expect_setequal(.keep_ids(mg, v), intersect(.ns_ids(sl_list, box), clus1))
+})
+
+test_that("multi: resolveKeep's set is bounded, and computed once", {
+    skip_if_no_mini()
+    mg <- .mk_multi()
+    ids <- GiottoClass::spatIDs(mg)
+    v <- .mk_view(.vfilter(leiden_clus == 1))
+    bound <- head(ids, 50L)
+    k <- GiottoClass::resolveKeep(parquetCoordinator(), mg, v, bound = bound)
+    # run into an in-memory Table, not left as a plan every read re-runs
+    expect_s3_class(k$arrow, "Table")
+    clus1 <- .keep_ids(mg, v)
+    expect_setequal(k$vector, intersect(clus1, bound))
 })

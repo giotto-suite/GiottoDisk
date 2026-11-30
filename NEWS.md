@@ -28,8 +28,10 @@
 
 ## changes
 - A view resolved on a `giottoMulti` with disk-backed samples narrows each
-  sample to the cells the multi decided, rather than evaluating the view
-  again inside each sample. Requires GiottoClass 0.8.3.
+  sample to the cells the multi decided, bounded by the multi's subset,
+  rather than evaluating the view again inside each sample. The multi's set
+  is computed once into an Arrow table and each sample's share is read from
+  it in Arrow. Requires GiottoClass 0.8.3.
 - `importCosMxDisk(protein_dir =)` reads the protein export of a CosMx
   multiomic run: `$load_protein()` stores the raw intensities as
   `"protein"` (targets) and `"protein_neg"` (isotype controls, from the plex

@@ -427,27 +427,46 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @export
 setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
     function(coordinator, gobject, view, spat_unit = NULL, feat_type = NULL,
-             ids = NULL, ...) {
-        # a set already decided (a multi's share for one sample): wrap it,
-        # in the arrow Table form `id_filter` joins against
-        if (!is.null(ids)) {
-            keep <- structure(list2env(list(vector = as.character(ids)),
-                parent = emptyenv()), class = "viewKeep")
-            delayedAssign("arrow", arrow::arrow_table(cell_ID = keep$vector),
-                assign.env = keep)
-            return(keep)
+             bound = NULL, from = NULL, sample = NULL, ...) {
+        cell_ID <- NULL  # NSE
+        # One child's share of a multi's set, derived in arrow so it never
+        # passes through R strings: its `sample::` IDs, prefix stripped, since
+        # the child's stored IDs are local.
+        if (!is.null(from)) {
+            src <- from$arrow %||% arrow::arrow_table(cell_ID = from$vector)
+            prefix <- GiottoClass::remapCellIDs("", prefix = sample)
+            q <- src |>
+                dplyr::filter(startsWith(cell_ID, !!prefix)) |>
+                dplyr::mutate(cell_ID = substr(cell_ID,
+                    !!(nchar(prefix) + 1L), 1000000L))
+            return(.keep_of_query(q))
         }
-        if (is.null(view) || length(view@steps) == 0L) return(NULL)
-        q <- .surviving_ids_query(view, gobject, spat_unit = spat_unit,
-            feat_type = feat_type)
+        q <- if (!is.null(view) && length(view@steps) > 0L) {
+            .surviving_ids_query(view, gobject, spat_unit = spat_unit,
+                feat_type = feat_type)
+        }
+        if (!is.null(bound)) {
+            b <- arrow::arrow_table(cell_ID = as.character(bound))
+            q <- if (is.null(q)) b else dplyr::semi_join(q, b, by = "cell_ID")
+        }
         if (is.null(q)) return(NULL)
-        keep <- structure(list2env(list(arrow = q), parent = emptyenv()),
-            class = "viewKeep")
-        delayedAssign("vector", dplyr::collect(q)$cell_ID,
-            assign.env = keep)
-        keep
+        # A multi's set is read once per child and per backed slot: run the
+        # plan once, into an in-memory arrow Table, rather than on every read.
+        if (inherits(gobject, "giottoMulti")) q <- arrow::as_arrow_table(q)
+        .keep_of_query(q)
     }
 )
+
+# A `viewKeep` whose arrow form is `q` and whose vector is read from it only
+# when an in-memory leaf asks.
+#' @keywords internal
+#' @noRd
+.keep_of_query <- function(q) {
+    keep <- structure(list2env(list(arrow = q), parent = emptyenv()),
+        class = "viewKeep")
+    delayedAssign("vector", dplyr::collect(q)$cell_ID, assign.env = keep)
+    keep
+}
 
 
 # Apply a space's transform steps to a subobject. A backed polygon / points
