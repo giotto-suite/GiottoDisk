@@ -414,7 +414,7 @@ test_that("createGiottoStereoSeqObjectBin(backend =) builds a disk-backed object
     # rows in store column order, which is not bin_ID order
     expect_identical(sl$cell_ID, ex[]@cell_ids)
 
-    # bins at their centre: the GEF's x and y plus half of bin100
+    # bins at their center: the GEF's x and y plus half of bin100
     appearance <- unique(fx$records$cell_col)
     expected <- data.frame(
         cell_ID   = paste0("bin_", seq_along(appearance)),
@@ -567,7 +567,7 @@ test_that("binGefInput sums duplicate gene names split across chunks", {
                                             output = "data.table")
     c_xy <- slc[match(cm$cell_ID, cell_ID)]
     p_xy <- slp[match(cm[[parent]], cell_ID)]
-    # spatlocs are bin centres: a child bin's centre lies in its parent bin
+    # spatlocs are bin centers: a child bin's center lies in its parent bin
     h <- n_parent / 2
     expect_true(all(abs(c_xy$sdimx - p_xy$sdimx) < h))
     expect_true(all(abs(c_xy$sdimy - p_xy$sdimy) < h))

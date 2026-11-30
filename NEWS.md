@@ -169,11 +169,11 @@
 - `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with
   `version = "default"` (the default) failed to load transcripts
   (`'arg' should be one of "v6", "legacy"`). `"default"` now reads them as `"v6"`.
-- `importStereoSeqDisk()` places square bins (`type = "bin"`) at their centre: the
+- `importStereoSeqDisk()` places square bins (`type = "bin"`) at their center: the
   GEF's coordinates, the bin's lowest x and y, plus half the bin size. They were placed at
   that corner, half a bin off the image. Their cell metadata gets `array_row` and
   `array_col`, the bin's position in the grid. Parent bins (`load_bin_mapping`) are found
-  from the centres.
+  from the centers.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

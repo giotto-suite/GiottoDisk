@@ -458,7 +458,7 @@ importStereoSeqDisk <- function(
 # coordinates as origin-aligned multiples of N, so a binM bin at (x, y) lies in
 # the binN bin at (x %/% N * N, y %/% N * N) whenever N is a multiple of M.
 # Those coordinates are each unit's raw spatlocs (y un-negated) less half its
-# bin size, the spatlocs being bin centres; the columns go through
+# bin size, the spatlocs being bin centers; the columns go through
 # `.add_parent_units`.
 .stereoseq_add_parent_bins <- function(gobject, bin_sizes, negative_y = TRUE,
                                        verbose = NULL) {
@@ -489,7 +489,7 @@ importStereoSeqDisk <- function(
 
 # Build a spatLocsObj from the (x, y) -> bin_ID map captured during ingest.
 # Mirrors `.stereoseq_build_spatlocs()`'s bin branch in Giotto exactly --
-# same `bin_<id>` naming, bins at their centre (the map's x and y plus half
+# same `bin_<id>` naming, bins at their center (the map's x and y plus half
 # the bin size), same y flip -- so IDs line up with the expression store
 # column names whichever path produced them.
 .stereoseq_spatlocs_from_coords <- function(
