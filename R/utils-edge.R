@@ -46,7 +46,7 @@ NULL
         stop("[analyzeData] per-node values must be named by node ID",
             call. = FALSE)
     }
-    nm <- storeRead(x@nodes) |>
+    nm <- .edge_nodes(x) |>
         dplyr::select(int_id, node_id) |>
         dplyr::collect()
     i <- match(as.character(nm$node_id), names(values))

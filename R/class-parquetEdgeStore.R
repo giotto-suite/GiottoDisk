@@ -616,22 +616,36 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
         edges_dt <- data.table::as.data.table(dplyr::collect(ds))
 
         if (output == "tibble") {
-            return(.edge_relabel_char(edges_dt, store@nodes))
+            return(.edge_relabel_char(edges_dt, store))
         }
 
         # igraph
-        .edge_to_igraph(edges_dt, store@nodes, directed = store@directed,
+        .edge_to_igraph(edges_dt, store, directed = store@directed,
                         universe = store@node_idx)
     }
 )
 
 
+# The node sidecar as the store presents its IDs. A store namespaced by
+# remapCellIDs() records the prefix in `@params$id_prefix` and leaves the
+# sidecar as written, so every read of `node_id` -- returned to a caller, or
+# matched against IDs a caller passed in -- goes through here.
+.edge_nodes <- function(x) {
+    node_id <- NULL  # NSE
+    q <- storeRead(x@nodes)
+    prefix <- x@params$id_prefix
+    if (is.null(prefix)) return(q)
+    # GiottoClass owns the separator; an empty ID gives just "<prefix>::"
+    sep_prefix <- remapCellIDs("", prefix = prefix)
+    dplyr::mutate(q, node_id = paste0(!!sep_prefix, node_id))
+}
+
 # Replace int_id columns with character node_id via sidecar join.
 # Returns a fresh data.table preserving any extra columns (weight, distance).
-.edge_relabel_char <- function(edges_dt, nodes) {
+.edge_relabel_char <- function(edges_dt, x) {
     int_id <- node_id <- NULL  # NSE
     used <- sort(unique(c(edges_dt$from_id, edges_dt$to_id)))
-    name_map <- storeRead(nodes) |>
+    name_map <- .edge_nodes(x) |>
         dplyr::filter(int_id %in% used) |>
         dplyr::select(int_id, node_id) |>
         dplyr::collect() |>
@@ -648,7 +662,7 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
 # referenced vertices (so the in-mem igraph never sees billion-scale
 # ids). Set V(g)$name from the sidecar so callers can address vertices
 # by their original character barcodes.
-.edge_to_igraph <- function(edges_dt, nodes, directed = FALSE,
+.edge_to_igraph <- function(edges_dt, x, directed = FALSE,
                             universe = integer(0)) {
     int_id <- node_id <- NULL  # NSE
     # Vertices come from the recorded selection when there is one, unioned
@@ -667,7 +681,7 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
     edges_dt$to_id   <- match(edges_dt$to_id,   used_ints)
 
     # vertex names via sidecar join — preserves cross-session stability
-    names_dt <- storeRead(nodes) |>
+    names_dt <- .edge_nodes(x) |>
         dplyr::filter(int_id %in% used_ints) |>
         dplyr::select(int_id, node_id) |>
         dplyr::collect() |>
@@ -710,7 +724,7 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
     int_id <- node_id <- NULL  # NSE
     if (is.null(ids)) return(NULL)
     if (is.numeric(ids)) return(as.integer(ids))
-    ns <- storeRead(x@nodes) |>
+    ns <- .edge_nodes(x) |>
         dplyr::filter(node_id %in% ids) |>
         dplyr::select(int_id) |>
         dplyr::collect()
@@ -922,7 +936,7 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
     if (is.null(x@nodes) || !storeExists(x@nodes)) return(character(0L))
 
     if (length(x@ops) == 0L) {
-        ids <- storeRead(x@nodes) |>
+        ids <- .edge_nodes(x) |>
             dplyr::select(node_id) |>
             dplyr::distinct() |>
             dplyr::collect()
@@ -933,7 +947,7 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
     # caller asked for, it needs no edge scan, and unlike the edge-derived
     # path below it still counts a vertex whose partners were dropped.
     if (length(x@node_idx) > 0L) {
-        ids <- storeRead(x@nodes) |>
+        ids <- .edge_nodes(x) |>
             dplyr::filter(int_id %in% !!x@node_idx) |>
             dplyr::select(node_id) |>
             dplyr::distinct() |>
@@ -953,7 +967,7 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
 
     if (length(used) == 0L) return(character(0L))
 
-    name_map <- storeRead(x@nodes) |>
+    name_map <- .edge_nodes(x) |>
         dplyr::filter(int_id %in% !!used) |>
         dplyr::select(node_id) |>
         dplyr::collect()
