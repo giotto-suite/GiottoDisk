@@ -78,8 +78,8 @@ skip_if_no_mini <- function() {
         sd <- sl_list[[nm]]@coordinates
         ids <- sd$cell_ID[sd$sdimx >= box[1] & sd$sdimx <= box[2] &
                           sd$sdimy >= box[3] & sd$sdimy <= box[4]]
-        if (length(ids) == 0L) return(character())
-        paste(nm, ids, sep = "::")
+        # read through the multi, so already `sample::cell_ID`
+        ids
     })))
 }
 
@@ -713,8 +713,10 @@ test_that("multi: a crop unions cell_IDs across per-sample spatLocs", {
     sd1 <- sl_list[[1L]]@coordinates
     box <- c(min(sd1$sdimx) + 1000, min(sd1$sdimx) + 3000,
         min(sd1$sdimy) + 1000, min(sd1$sdimy) + 3000)
-    expect_setequal(.keep_ids(mg, .mk_view(.vcrop(box))),
-        .ns_ids(sl_list, box))
+    got <- .keep_ids(mg, .mk_view(.vcrop(box)))
+    expect_setequal(got, .ns_ids(sl_list, box))
+    # in the multi's own vocabulary: one prefix, not two
+    expect_true(all(got %in% GiottoClass::spatIDs(mg)))
 })
 
 test_that("multi: a filter and a crop intersect", {

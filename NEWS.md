@@ -152,6 +152,9 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- A crop view on a disk-backed `giottoMulti` keeps the cells it covers. The
+  cells were prefixed with their sample twice, so the crop matched nothing;
+  a polygon crop over disk-backed polygons failed outright.
 - Readers and PCA no longer fail with `unable to find an inherited method for
   function '.store_nostate'` (or a later, unrelated error) when a forked worker
   dies. Forked steps run `gc()` first, so leftover mirai contexts are not
