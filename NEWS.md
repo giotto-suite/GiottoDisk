@@ -153,6 +153,10 @@
 - `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with
   `version = "default"` (the default) failed to load transcripts
   (`'arg' should be one of "v6", "legacy"`). `"default"` now reads them as `"v6"`.
+- `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with protein
+  and the RNA read only as transcripts (`load_expression = FALSE,
+  load_transcripts = TRUE`) left the RNA cell metadata empty: `meta_cols`
+  went to the protein metadata only. They are now read for RNA as well.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

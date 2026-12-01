@@ -395,13 +395,15 @@ setMethod(
             # parent closure: `cell` is the vendor's GLOBAL id and the only
             # column that joins to the polygons, while `cell_ID` in that same
             # file is the FOV-local integer. Read once, set on both feat_types.
-            rna_ft <- if (length(exlist)) feat_type[[1L]]
+            rna_ft <- if (length(exlist) || isTRUE(load_transcripts)) {
+                feat_type[[1L]]
+            }
             prot_ft <- if (length(plist)) protein_feat_type[[1L]]
             meta_ids <- keep %null% allowed_ids
             fovs_use <- fovs_ %none% NULL
             if (isTRUE(load_cellmeta)) {
                 cx <- NULL
-                if (length(exlist) || !length(plist)) {
+                if (!is.null(rna_ft) || !length(plist)) {
                     cx <- .cosmx_read_cellmeta(metadata_path, meta_cols,
                         ids = meta_ids, fovs = fovs_use, cores = cores,
                         verbose = verbose)
