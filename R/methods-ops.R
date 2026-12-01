@@ -377,9 +377,21 @@ as.data.table.parquetGeomBase <- function(x, keep.rownames = FALSE, ...,
         # the spatial predicate. Carries an arrow Table of id cols and the
         # join keys. Not part of the public API.
         "id_filter" = dplyr::semi_join(atab, op$ids_tab, by = op$by),
+        "id_prefix" = .op_id_prefix(atab, op),
         # fallback error
         stop(sprintf("[.apply_op] unknown op type: '%s'", type), call. = FALSE)
     )
+}
+
+# A `sample::` prefix on an ID column (`remapCellIDs()`). An op rather than a
+# store setting, because where it sits matters: ops queued before it (the
+# narrowing a multi getter applies) match the stored local IDs, and ops after
+# it (a filter on the namespaced output) match prefixed ones.
+.op_id_prefix <- function(atab, op) {
+    # a `[, j]` projection may have left the column out
+    if (!op$col %in% names(atab)) return(atab)
+    dplyr::mutate(atab,
+        !!op$col := paste0(!!op$prefix, !!rlang::sym(op$col)))
 }
 
 .op_distinct <- function(atab, op) {

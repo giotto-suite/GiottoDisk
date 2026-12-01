@@ -110,6 +110,12 @@ setMethod("storeRead", signature("queryableStore"), function(store,
     checkmate::assert_function(callback, null.ok = TRUE)
     output <- match.arg(output, choices = c("query", "tibble", "duckdb"))
     atab <- callNextMethod(store = store, ...)
+    # A store with no op chain carries its sample prefixes here; see
+    # `.store_prefix_col()`.
+    for (col in names(store@params$prefix_cols)) {
+        atab <- .op_id_prefix(atab,
+            list(col = col, prefix = store@params$prefix_cols[[col]]))
+    }
     if (!is.null(fields)) {
         atab <- dplyr::select(atab, dplyr::all_of(fields))
     }
@@ -1438,10 +1444,33 @@ sd_view_ref <- function(sdf) {
         ))
     }
 
+    # The chain compiles to one flat SELECT, whose WHERE reads the columns as
+    # stored. An `id_prefix` op is applied by wrapping that SELECT. An op
+    # after it that reads the prefixed column starts a new stage: the query
+    # so far, prefix applied, becomes the FROM of the next SELECT, which the
+    # engines inline into one plan rather than materialize.
+    from_sql <- sprintf('"%s"', base_view_name)
+    alias <- base_view_name
+    n_stage <- 1L
     distinct_cols <- NULL
     limit_n <- NULL
+    prefixed <- list()
     for (op in store@ops) {
+        if (length(intersect(names(prefixed), .op_cols_read(op))) > 0L) {
+            inner <- .sql_stage_select(from_sql, where_clauses,
+                .sql_select_cols(distinct_cols), limit_n)
+            inner <- .sql_wrap_id_prefix(inner, prefixed,
+                projected = distinct_cols)
+            n_stage <- n_stage + 1L
+            alias <- sprintf("_stage%d", n_stage)
+            from_sql <- sprintf('(%s) AS "%s"', inner, alias)
+            where_clauses <- character(0L)
+            distinct_cols <- NULL
+            limit_n <- NULL
+            prefixed <- list()
+        }
         switch(op$type,
+            "id_prefix" = prefixed[[op$col]] <- op$prefix,
             "filter"   = where_clauses <- c(where_clauses, .r_expr_to_sql(op$expr)),
             "head"     = limit_n <- op$n,
             "distinct" = distinct_cols <- op$cols,
@@ -1469,7 +1498,7 @@ sd_view_ref <- function(sdf) {
                 keys <- unname(op$by)
                 join_conds <- vapply(keys, function(k) {
                     sprintf('"%s"."%s" = "%s"."%s"',
-                        id_view_name, k, base_view_name, k)
+                        id_view_name, k, alias, k)
                 }, FUN.VALUE = character(1L))
                 where_clauses <- c(where_clauses, sprintf(
                     'EXISTS (SELECT 1 FROM "%s" WHERE %s)',
@@ -1486,25 +1515,64 @@ sd_view_ref <- function(sdf) {
         )
     }
 
-    where_sql <- if (length(where_clauses) > 0L) {
-        paste("WHERE", paste(where_clauses, collapse = " AND "))
-    } else {
-        ""
-    }
     # Column projection — DISTINCT op wins (it specifies its own cols);
     # otherwise honor `lazy_fields` if the caller narrowed via `[, j]` or
     # `fields = ...`; otherwise project everything.
     select_sql <- if (!is.null(distinct_cols)) {
-        paste("DISTINCT", paste(sprintf('"%s"', distinct_cols), collapse = ", "))
+        .sql_select_cols(distinct_cols)
     } else if (!is.null(lazy_fields)) {
         paste(sprintf('"%s"', lazy_fields), collapse = ", ")
     } else {
         "*"
     }
-    inner_sql <- trimws(sprintf('SELECT %s FROM "%s" %s',
-        select_sql, base_view_name, where_sql))
-    if (!is.null(limit_n)) inner_sql <- paste(inner_sql, "LIMIT", limit_n)
-    inner_sql
+    inner_sql <- .sql_stage_select(from_sql, where_clauses, select_sql,
+        limit_n)
+    .sql_wrap_id_prefix(inner_sql, prefixed,
+        projected = distinct_cols %||% lazy_fields)
+}
+
+# One stage of the compiled chain.
+.sql_stage_select <- function(from_sql, where_clauses, select_sql,
+                              limit_n = NULL) {
+    where_sql <- if (length(where_clauses) > 0L) {
+        paste("WHERE", paste(where_clauses, collapse = " AND "))
+    } else {
+        ""
+    }
+    out <- trimws(sprintf("SELECT %s FROM %s %s", select_sql, from_sql,
+        where_sql))
+    if (!is.null(limit_n)) out <- paste(out, "LIMIT", limit_n)
+    out
+}
+
+.sql_select_cols <- function(distinct_cols = NULL) {
+    if (is.null(distinct_cols)) return("*")
+    paste("DISTINCT", paste(sprintf('"%s"', distinct_cols), collapse = ", "))
+}
+
+# Wrap a finished SELECT so each prefixed column comes out with its prefix.
+# `projected`: the columns the SELECT keeps, or NULL for all of them.
+.sql_wrap_id_prefix <- function(inner_sql, prefixed, projected = NULL) {
+    if (!is.null(projected)) prefixed <- prefixed[names(prefixed) %in% projected]
+    if (length(prefixed) == 0L) return(inner_sql)
+    cols <- names(prefixed)
+    repl <- vapply(cols, function(col) {
+        sprintf("('%s' || \"%s\") AS \"%s\"",
+            gsub("'", "''", prefixed[[col]], fixed = TRUE), col, col)
+    }, character(1L))
+    sprintf('SELECT * EXCLUDE (%s), %s FROM (%s) AS "_id_prefix"',
+        paste(sprintf('"%s"', cols), collapse = ", "),
+        paste(repl, collapse = ", "), inner_sql)
+}
+
+# The columns an op reads: where the SQL compile starts a new stage.
+.op_cols_read <- function(op) {
+    switch(op$type %||% "",
+        "filter"    = all.vars(op$expr),
+        "distinct"  = op$cols,
+        "id_filter" = unique(c(names(op$by), unname(op$by))),
+        "join"      = unique(c(names(op$by), unname(op$by))),
+        character(0L))
 }
 
 
@@ -1690,6 +1758,7 @@ sd_view_ref <- function(sdf) {
             # spat_relate needs the `geom` column materialized so the arrow
             # path can build a SpatVector and call terra::relate.
             "spat_relate" = "geom",
+            "id_prefix" = op$col,
             character(0L)
         )
     })
