@@ -144,6 +144,35 @@ test_that("the tx_file is converted to parquet once and reused", {
     expect_true(startsWith(first, dump))
 })
 
+test_that("the tx_file conversion keeps only the requested fovs", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    tx <- file.path(d, "Fixture_tx_file.csv")
+
+    sub <- GiottoDisk:::.cosmx_ensure_parquet(tx, fovs = 2)
+    expect_named(GiottoDisk:::.cosmx_tx_fov_files(sub), "fov=2")
+    expect_identical(arrow::open_dataset(sub)$num_rows, 3L)
+
+    whole <- GiottoDisk:::.cosmx_ensure_parquet(tx)
+    expect_false(identical(sub, whole))
+    expect_named(GiottoDisk:::.cosmx_tx_fov_files(whole), c("fov=1", "fov=2"))
+})
+
+test_that("a cached whole-file conversion serves a fov subset", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    tx <- file.path(d, "Fixture_tx_file.csv")
+
+    whole <- GiottoDisk:::.cosmx_ensure_parquet(tx)
+    expect_message(sub <- GiottoDisk:::.cosmx_ensure_parquet(tx, fovs = 2,
+        verbose = TRUE), "using cached conversion")
+    expect_identical(sub, whole)
+})
+
 test_that("load_transcripts restricts to the reader's fovs", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)

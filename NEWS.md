@@ -47,6 +47,10 @@
   outside any cell (`cell_ID == 0`) and the vendor's own cell assignment are
   kept. With fewer than 2 arrow IO threads, which hang parquet reads, the
   write raises them to 2 for its duration.
+- CosMx disk reader: with `fovs`, the `tx_file` conversion keeps only those
+  FOVs, under a cache of its own, unless the whole file is already cached.
+  Reading 3 of the 108 FOVs of the breast slide caches 68 MB instead of
+  2.6 GB.
 - CosMx disk reader: `create_gobject()` takes the in-memory reader's
   arguments, in the same order, so `createGiottoCosMxObject(backend =)`
   passes them unchanged. Images load through `load_images` /

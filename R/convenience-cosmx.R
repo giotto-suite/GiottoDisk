@@ -1043,7 +1043,8 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     version <- tolower(version)
     if (identical(version, "default")) version <- "v6"
 
-    path <- .cosmx_ensure_parquet(path, version = version, verbose = verbose)
+    path <- .cosmx_ensure_parquet(path, fovs = fovs, version = version,
+        verbose = verbose)
 
     GiottoUtils::vmsg("[cosmx_transcript_disk] loading transcripts",
         .v = verbose)
@@ -1092,36 +1093,51 @@ importCosMxDisk <- function(cosmx_dir = NULL,
 # streams it to parquet partitioned by FOV, cached under
 # <getArtifactDumpDir()>/cosmx_cache/<fingerprint>/ (path, size, mtime and
 # versions). manifest.json is written last, so a half-finished conversion is
-# redone.
+# redone. With `fovs`, only those FOVs are converted, under their own
+# fingerprint, unless the whole file is already cached.
 .cosmx_ensure_parquet <- function(path,
+    fovs = NULL,
     version = "v6",
     compression = "zstd",
     verbose = NULL) {
+    fov <- NULL
+    checkmate::assert_integerish(fovs, lower = 0, any.missing = FALSE,
+        min.len = 1L, null.ok = TRUE)
     if (.cosmx_fov_partitioned(path)) return(path)
     is_parquet <- dir.exists(path) ||
         grepl("[.]parquet$", path, ignore.case = TRUE)
     info <- file.info(path)
-    fp <- .hash(list(
+    key <- list(
         path = normalizePath(path, winslash = "/", mustWork = FALSE),
         size = as.numeric(info$size),
         mtime = as.numeric(info$mtime),
         version = tolower(version),
         converter = .cosmx_converter_version
-    ))
-    cache_dir <- file.path(getArtifactDumpDir(), "cosmx_cache", fp)
-    manifest_path <- file.path(cache_dir, "manifest.json")
-    target <- file.path(cache_dir, "transcripts")
+    )
+    cache_of <- function(fp) {
+        d <- file.path(getArtifactDumpDir(), "cosmx_cache", fp)
+        list(dir = d, manifest = file.path(d, "manifest.json"),
+            target = file.path(d, "transcripts"))
+    }
+    is_cached <- function(cache) {
+        file.exists(cache$manifest) && dir.exists(cache$target)
+    }
 
-    if (file.exists(manifest_path) && dir.exists(target)) {
+    cache <- cache_of(.hash(key))
+    if (!is.null(fovs) && !is_cached(cache)) {
+        fovs <- sort(unique(as.integer(fovs)))
+        cache <- cache_of(.hash(c(key, list(fovs = fovs))))
+    }
+    if (is_cached(cache)) {
         GiottoUtils::vmsg("[cosmx_transcript_disk] using cached conversion:",
-            target, .v = verbose)
-        return(target)
+            cache$target, .v = verbose)
+        return(cache$target)
     }
 
     GiottoUtils::vmsg("[cosmx_transcript_disk] converting tx_file to parquet:",
         path, .v = verbose)
-    unlink(target, recursive = TRUE)
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+    unlink(cache$target, recursive = TRUE)
+    dir.create(cache$dir, recursive = TRUE, showWarnings = FALSE)
     ds <- if (is_parquet) {
         arrow::open_dataset(path)
     } else {
@@ -1131,14 +1147,18 @@ importCosMxDisk <- function(cosmx_dir = NULL,
             skip = 1L # the pinned schema replaces the header
         )
     }
-    arrow::write_dataset(ds, target,
+    if (!is.null(fovs)) ds <- dplyr::filter(ds, fov %in% fovs)
+    arrow::write_dataset(ds, cache$target,
         format = "parquet", compression = compression, partitioning = "fov")
 
-    jsonlite::write_json(list(
+    manifest <- list(
         source = normalizePath(path, winslash = "/", mustWork = FALSE),
         version = tolower(version),
         converter = .cosmx_converter_version,
         products = list(transcripts = "transcripts")
-    ), manifest_path, auto_unbox = TRUE, pretty = TRUE)
-    target
+    )
+    if (!is.null(fovs)) manifest$fovs <- I(fovs) # an array even for one FOV
+    jsonlite::write_json(manifest, cache$manifest,
+        auto_unbox = TRUE, pretty = TRUE)
+    cache$target
 }
