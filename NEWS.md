@@ -152,6 +152,12 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- duckdb and sedona reads of a store filtered by a long ID list are fast
+  again. Above 100 IDs the list is registered with the engine instead of
+  written into the query, which made every read of the atera polygons,
+  saved with a 169k-ID filter, take 5 s on duckdb and 1 s on sedona; they
+  now take 0.05-0.08 s. The `giottodisk.*_in_subquery_threshold` defaults
+  move from 1000 to 100.
 - A crop view on a disk-backed `giottoMulti` keeps the cells it covers. The
   cells were prefixed with their sample twice, so the crop matched nothing;
   a polygon crop over disk-backed polygons failed outright.

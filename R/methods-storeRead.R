@@ -1471,7 +1471,8 @@ sd_view_ref <- function(sdf) {
         }
         switch(op$type,
             "id_prefix" = prefixed[[op$col]] <- op$prefix,
-            "filter"   = where_clauses <- c(where_clauses, .r_expr_to_sql(op$expr)),
+            "filter"   = where_clauses <- c(where_clauses,
+                .r_expr_to_sql(op$expr, register_id_fn)),
             "head"     = limit_n <- op$n,
             "distinct" = distinct_cols <- op$cols,
             "spat_relate" = {
@@ -1630,7 +1631,7 @@ sd_view_ref <- function(sdf) {
 # Half-plane filter exprs (a*x_index + b*y_index >= c) translate naturally
 # since arithmetic operators map directly to SQL.
 # Falls back to deparse() with a warning for unrecognised operators.
-.r_expr_to_sql <- function(expr) {
+.r_expr_to_sql <- function(expr, register_id_fn = NULL) {
     if (is.name(expr)) return(sprintf('"%s"', as.character(expr)))
     if (is.atomic(expr)) {
         if (is.character(expr)) {
@@ -1649,8 +1650,8 @@ sd_view_ref <- function(sdf) {
     }
     fn   <- as.character(expr[[1L]])
     args <- as.list(expr[-1L])
-    L <- function() .r_expr_to_sql(args[[1L]])
-    R <- function() .r_expr_to_sql(args[[2L]])
+    L <- function() .r_expr_to_sql(args[[1L]], register_id_fn)
+    R <- function() .r_expr_to_sql(args[[2L]], register_id_fn)
     switch(fn,
         "=="   = sprintf("%s = %s",     L(), R()),
         "!="   = sprintf("%s != %s",    L(), R()),
@@ -1667,15 +1668,15 @@ sd_view_ref <- function(sdf) {
         "&&"   = sprintf("(%s AND %s)", L(), R()),
         "|"    = ,
         "||"   = sprintf("(%s OR %s)",  L(), R()),
-        "!"    = sprintf("NOT (%s)",    .r_expr_to_sql(args[[1L]])),
-        "("    = sprintf("(%s)",        .r_expr_to_sql(args[[1L]])),
+        "!"    = sprintf("NOT (%s)",    L()),
+        "("    = sprintf("(%s)",        L()),
         "%in%" = {
             rhs <- args[[2L]]
             # inline c(...) literals arrive as call objects — evaluate them
             if (is.call(rhs)) rhs <- eval(rhs)
-            .sql_in_clause(L(), rhs)
+            .sql_in_clause(L(), rhs, register_id_fn)
         },
-        "is.na" = sprintf("%s IS NULL", .r_expr_to_sql(args[[1L]])),
+        "is.na" = sprintf("%s IS NULL", L()),
         {
             warning(sprintf(
                 "[storeRead][sedona] unsupported op '%s' in filter expression; using deparse()",
@@ -1789,12 +1790,20 @@ sd_view_ref <- function(sdf) {
     base
 }
 
-# Emit a SQL IN clause, switching to a VALUES subquery above the threshold to
-# allow DataFusion to use a hash join rather than a flat literal list scan.
-# Shared by the sedona and duckdb paths, so the VALUES column is named
-# explicitly: DataFusion defaults it to `column1`, DuckDB to `col0`.
-.sql_in_clause <- function(col_sql, vals) {
-    threshold <- getOption("giottodisk.sedona_in_subquery_threshold", 1000L)
+# Emit a SQL IN clause. A long list is registered with the engine as a table
+# and matched with a subquery: written into the query text instead, it is
+# parsed and planned on every read, which on 169k IDs took 2-3 s against
+# 8-11 ms registered (duckdb, sedona). A short list stays inline, where it is
+# a constant filter the scan can prune row groups with; below about 100 IDs
+# inline was also 1-2 ms faster. Without a registration hook the long list
+# falls back to a VALUES subquery, named explicitly since DataFusion calls
+# the column `column1` and DuckDB `col0`.
+.sql_in_clause <- function(col_sql, vals, register_id_fn = NULL) {
+    threshold <- getOption("giottodisk.sedona_in_subquery_threshold", 100L)
+    if (length(vals) > threshold && !is.null(register_id_fn)) {
+        name <- register_id_fn(arrow::arrow_table(v = vals))
+        return(sprintf('%s IN (SELECT "v" FROM "%s")', col_sql, name))
+    }
     if (length(vals) > threshold) {
         vals_sql <- if (is.character(vals)) {
             paste(sprintf("('%s')", gsub("'", "''", vals)), collapse = ", ")

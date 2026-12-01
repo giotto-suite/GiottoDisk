@@ -71,14 +71,31 @@ for (eng in names(.sql_engines)) {
         expect_setequal(df$cell_ID, c("cell_1", "cell_2"))
     })
 
-    test_that(sprintf("%s: %%in%% above the threshold uses a VALUES subquery", eng), {
-        # DuckDB names a VALUES column `col0`, not DataFusion's `column1`.
+    test_that(sprintf("%s: %%in%% above the threshold matches a registered table", eng), {
         e$skip()
         old <- options(giottodisk.sedona_in_subquery_threshold = 1L)
         on.exit(options(old), add = TRUE)
         pgs <- parquetGeomStore() |> storeWrite(make_pts(5))
         df <- .read(subset(pgs, cell_ID %in% c("cell_1", "cell_2")))
         expect_setequal(df$cell_ID, c("cell_1", "cell_2"))
+        # nested under a NOT, and numeric
+        df <- .read(subset(pgs, !(cell_ID %in% c("cell_1", "cell_2"))))
+        expect_setequal(df$cell_ID, paste0("cell_", 3:5))
+        df <- .read(subset(pgs, row_index %in% c(1L, 3L)))
+        expect_equal(nrow(df), 2L)
+    })
+
+    test_that(sprintf("%s: a long %%in%% is not written into the query", eng), {
+        e$skip()
+        old <- options(giottodisk.sedona_in_subquery_threshold = 1L)
+        on.exit(options(old), add = TRUE)
+        pgs <- parquetGeomStore() |> storeWrite(make_pts(5))
+        ids <- c("cell_1", "cell_2")
+        sql <- .pstore_sql_inner(subset(pgs, cell_ID %in% ids), "base", NULL,
+            NULL, geom_sql_fn = function(...) NULL,
+            register_id_fn = function(tab) "gd_idf_test", engine = eng)
+        expect_match(sql, 'IN (SELECT "v" FROM "gd_idf_test")', fixed = TRUE)
+        expect_false(grepl("cell_1", sql, fixed = TRUE))
     })
 
 
