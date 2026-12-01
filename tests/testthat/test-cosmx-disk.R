@@ -188,6 +188,22 @@ test_that("load_transcripts restricts to the reader's fovs", {
     expect_equal(nrow(tx), 3L)
 })
 
+test_that("RNA read only as transcripts keeps the cells of the RNA metadata", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d, n_blank = 10L)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    p <- tempfile("cosmx_proj_")
+    dir.create(p)
+    w <- capture_warnings(g <- suppressMessages(
+        importCosMxDisk(d, backend = p, version = "v6")$create_gobject(
+            load_expression = FALSE, load_transcripts = TRUE,
+            verbose = FALSE)))
+    meta <- data.table::fread(file.path(d, "Fixture_metadata_file.csv"))
+    expect_setequal(GiottoClass::spatIDs(g), setdiff(meta$cell, "c_1_2_3"))
+    expect_true(any(grepl("c_1_2_4", w)))
+})
+
 test_that("transcripts stream into tile partitions within each FOV", {
     .cosmx_skip()
     withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))

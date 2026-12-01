@@ -282,7 +282,7 @@ setMethod(
             }
             rna_ids <- if (length(exlist)) {
                 colnames(exlist[[1L]][])
-            } else if (load_protein && isTRUE(load_transcripts)) {
+            } else if (isTRUE(load_transcripts)) {
                 .cosmx_read_cellmeta(metadata_path, character(0L),
                     fovs = fovs_ %none% NULL, cores = cores,
                     verbose = verbose)$cell_ID

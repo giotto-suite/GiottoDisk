@@ -157,6 +157,10 @@
   and the RNA read only as transcripts (`load_expression = FALSE,
   load_transcripts = TRUE`) left the RNA cell metadata empty: `meta_cols`
   went to the protein metadata only. They are now read for RNA as well.
+- The same readers with RNA only, read as transcripts, kept every polygon,
+  including cells with no row in the RNA metadata (their metadata NA). They
+  now keep the RNA metadata's cells and drop the other polygons with a
+  warning, as with protein.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.
