@@ -13,6 +13,37 @@ NULL
     rm(list = ls(.adopt_session_map), envir = .adopt_session_map)
 }
 
+# HDF5-backed DelayedArray primitives ####
+
+# The one HDF5 dataset behind a DelayedArray (an HDF5Array, possibly under
+# delayed ops such as t() or dimnames), as list(file, name), else NULL.
+.h5_seed <- function(x) {
+    if (!inherits(x, "DelayedArray") ||
+            !requireNamespace("HDF5Array", quietly = TRUE)) {
+        return(NULL)
+    }
+    seeds <- DelayedArray::seedApply(x, function(s) {
+        if (methods::is(s, "HDF5ArraySeed")) {
+            list(file = normalizePath(s@filepath, mustWork = FALSE),
+                name = s@name)
+        }
+    })
+    if (length(seeds) != 1L || is.null(seeds[[1L]])) return(NULL)
+    seeds[[1L]]
+}
+
+# `x` reading its HDF5 dataset from `file` instead
+.h5_repoint <- function(x, file) {
+    DelayedArray::modify_seeds(x, function(s) {
+        s@filepath <- file
+        s
+    })
+}
+
+.h5_hash <- function(seed) {
+    .hash(HDF5Array::HDF5Array(seed$file, seed$name))
+}
+
 # IterableMatrix leaf traversal primitives ####
 
 # returns all leaf @dir paths from any IterableMatrix structure
@@ -316,6 +347,8 @@ setMethod("sourceContains", signature("gDirSource", "ANY"),
         if (length(dirs) == 0L) return(FALSE)
         vdir <- normalizePath(.gdsrc_vault_dir(src@path))
         all(startsWith(dirs, paste0(vdir, "/")))
+    } else if (!is.null(seed <- .h5_seed(store))) {
+        .any_adopt_in_vault(src, seed$file)
     } else {
         FALSE
     }
@@ -361,13 +394,45 @@ setMethod("sourceAdopt", signature("gDirSource", "ANY"),
             )
             leaf
         })
+    } else if (!is.null(seed <- .h5_seed(store))) {
+        # an HDF5-backed matrix (e.g. an image embedding written with
+        # h5_file): its file moves into an artifact directory of its own
+        old_path <- seed$file
+        if (.any_adopt_in_vault(src, old_path)) {
+            uid <- basename(dirname(old_path))
+            if (is.null(src[uid])) {
+                .gdsrc_json_add_artifact(src@path,
+                    store_type = "h5ArrayStore", uid = uid,
+                    hash = .h5_hash(seed), meta = meta,
+                    giottosave = giottosave %||% NA_character_)
+            }
+            return(store)
+        }
+        if (!is.null(cached <- .adopt_session_lookup(old_path))) {
+            return(.h5_repoint(store, cached))
+        }
+        if (!.any_adopt_external_ok(old_path)) return(store)
+        # <vault>/<uid>/data, where sourceWrite() puts its own h5 stores
+        new_path <- .gdsrc_allocate_artifact_dir(src@path, create = TRUE)
+        uid <- names(new_path)
+        new_path <- unname(new_path)
+        .move_path(old_path, new_path)
+        .adopt_session_record(old_path, new_path)
+        store <- .h5_repoint(store, new_path)
+        .gdsrc_json_add_artifact(src@path,
+            store_type = "h5ArrayStore", uid = uid,
+            hash = .h5_hash(list(file = new_path, name = seed$name)),
+            meta = meta, giottosave = giottosave %||% NA_character_)
+        store
     } else {
         stop("[sourceAdopt] no method for class: ", class(store), call. = FALSE)
     }
 })
 
 .any_adopt_in_vault <- function(src, path) {
-    vdir <- normalizePath(.gdsrc_vault_dir(src@path))
+    vdir <- .gdsrc_vault_dir(src@path)
+    if (!dir.exists(vdir)) return(FALSE) # nothing written yet
+    vdir <- normalizePath(vdir)
     startsWith(path, paste0(vdir, "/"))
 }
 
@@ -391,7 +456,8 @@ setMethod("sourceAdopt", signature("gDirSource", "ANY"),
     outside <- function(store) !sourceContains(src, store)
     name <- function(kind, obj) sprintf("%s '%s'", kind, GiottoClass::objName(obj))
     for (e in x[["expression"]]) {
-        if (inherits(e[], "IterableMatrix") && outside(e[]))
+        if ((inherits(e[], "IterableMatrix") || !is.null(.h5_seed(e[]))) &&
+                outside(e[]))
             out <- c(out, name("expression", e))
     }
     for (p in x[["feat_info"]]) {

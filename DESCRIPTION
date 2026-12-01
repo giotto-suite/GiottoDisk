@@ -140,6 +140,7 @@ Collate:
     'stream-neighborhoodPCA.R'
     'stream-normalize.R'
     'stream-pca.R'
+    'matrix-gram-pca.R'
     'utils-spatial.R'
     'tilework.R'
     'utils-arrow.R'

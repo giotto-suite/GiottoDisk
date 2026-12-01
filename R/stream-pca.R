@@ -532,6 +532,58 @@ setMethod("reduceData",
         s = Reduce("+", lapply(partials, `[[`, "s"), init = numeric(P)))
 }
 
+# The in-memory half of gram-eigen PCA, shared by every backend that can
+# accumulate the gram (parquet stores, dense DelayedMatrix): from
+# G_raw = X X^T (features x features) and the per-feature sums, derive the
+# means and SDs, centre and scale G, eigendecompose it and fix signs.
+# Returns list(V, d, means, sds, ncp_used, pred_relerr); callers fall back
+# to Halko when pred_relerr exceeds their threshold.
+.gram_eigen_solve <- function(G_raw, g_sum, n_cells, ncp, center = TRUE,
+    scale = FALSE) {
+    P <- length(g_sum)
+    # Derive the stats a dedicated pass would have read the store for.
+    # `mu_true` is the actual per-gene mean and is used for σ regardless of
+    # `center`, since a standard deviation is defined about the mean either way.
+    nc      <- as.numeric(n_cells)
+    mu_true <- g_sum / nc
+    means <- if (center) mu_true else numeric(P)
+    sds   <- if (scale) {
+        v <- if (nc > 1) pmax(diag(G_raw) - nc * mu_true * mu_true, 0) / (nc - 1) else
+            numeric(P)
+        s <- sqrt(v)
+        s[s <= 0] <- 1          # guard: constant genes must not divide by 0
+        s
+    } else rep(1, P)
+
+    # Center: (A - 1μᵀ)ᵀ(A - 1μᵀ) = AᵀA - n·μμᵀ. Scale: divide by σσᵀ.
+    G <- if (center) G_raw - nc * tcrossprod(means)
+         else       G_raw
+    if (scale) G <- G / tcrossprod(sds)
+
+    # Eigendecomposition (descending)
+    ei <- eigen(G, symmetric = TRUE)
+    ncp_used <- min(ncp, length(ei$values))
+    eigenvalues_G <- ei$values[seq_len(ncp_used)]
+    V <- ei$vectors[, seq_len(ncp_used), drop = FALSE]
+    eigenvalues_G[eigenvalues_G < 0] <- 0    # tiny-negative clamp
+    d <- sqrt(eigenvalues_G)
+
+    # Fallback trigger: condition-squared blowup on the trailing PCs
+    eps <- .Machine$double.eps
+    d1 <- d[1L]
+    dk <- d[ncp_used]
+    pred_relerr <- if (dk > 0) eps * (d1 / dk)^2 / 2 else Inf
+
+    # Sign convention: largest |V[, j]| entry positive (same as Halko path)
+    signs <- vapply(seq_len(ncp_used), function(j) {
+        sign(V[which.max(abs(V[, j])), j])
+    }, numeric(1L))
+    signs[signs == 0] <- 1
+    V <- sweep(V, 2L, signs, "*")
+    list(V = V, d = d, means = means, sds = sds, ncp_used = ncp_used,
+        pred_relerr = pred_relerr)
+}
+
 # Streaming gram-eigen core. Two passes over a materialized store:
 # (1) accumulate G_raw = Σ chunkᵀchunk plus per-gene column sums, from which
 # μ, σ and G = G_raw − n·μμᵀ (optionally / σσᵀ) all follow; (2) coords
@@ -649,41 +701,11 @@ setMethod("reduceData",
     G_raw <- gp$G
     g_sum <- gp$s
 
-    # Derive the stats a dedicated pass would have read the store for.
-    # `mu_true` is the actual per-gene mean and is used for σ regardless of
-    # `center`, since a standard deviation is defined about the mean either way.
-    nc      <- as.numeric(n_cells)
-    mu_true <- g_sum / nc
-    means <- if (center) mu_true else numeric(P_hvg)
-    sds   <- if (scale) {
-        v <- if (nc > 1) pmax(diag(G_raw) - nc * mu_true * mu_true, 0) / (nc - 1) else
-            numeric(P_hvg)
-        s <- sqrt(v)
-        s[s <= 0] <- 1          # guard: constant genes must not divide by 0
-        s
-    } else rep(1, P_hvg)
-
-    # Center: (A - 1μᵀ)ᵀ(A - 1μᵀ) = AᵀA - n·μμᵀ. Scale: divide by σσᵀ.
-    G <- if (center) G_raw - nc * tcrossprod(means)
-         else       G_raw
-    if (scale) G <- G / tcrossprod(sds)
-
-    # Eigendecomposition (descending)
-    ei <- eigen(G, symmetric = TRUE)
-    ncp_used <- min(ncp, length(ei$values))
-    eigenvalues_G <- ei$values[seq_len(ncp_used)]
-    V <- ei$vectors[, seq_len(ncp_used), drop = FALSE]
-    eigenvalues_G[eigenvalues_G < 0] <- 0    # tiny-negative clamp
-    d <- sqrt(eigenvalues_G)
-
-    # Fallback trigger: condition-squared blowup on the trailing PCs
-    eps <- .Machine$double.eps
-    d1 <- d[1L]
-    dk <- d[ncp_used]
-    pred_relerr <- if (dk > 0) eps * (d1 / dk)^2 / 2 else Inf
-    if (pred_relerr > fallback_relerr) {
+    sol <- .gram_eigen_solve(G_raw, g_sum, n_cells, ncp, center = center,
+        scale = scale)
+    if (sol$pred_relerr > fallback_relerr) {
         warning("[stream gram PCA] predicted rel-err on d_k = ",
-            format(pred_relerr, digits = 3),
+            format(sol$pred_relerr, digits = 3),
             " exceeds fallback_relerr (", fallback_relerr,
             "). Delegating to streaming random SVD (Halko).",
             call. = FALSE)
@@ -695,13 +717,11 @@ setMethod("reduceData",
             set_seed = set_seed, seed_number = seed_number
         ))
     }
-
-    # Sign convention: largest |V[, j]| entry positive (same as Halko path)
-    signs <- vapply(seq_len(ncp_used), function(j) {
-        sign(V[which.max(abs(V[, j])), j])
-    }, numeric(1L))
-    signs[signs == 0] <- 1
-    V <- sweep(V, 2L, signs, "*")
+    V <- sol$V
+    d <- sol$d
+    means <- sol$means
+    sds <- sol$sds
+    ncp_used <- sol$ncp_used
 
     # Pass 2 (of two): coords = A_std · V. Absorb σ into V (V/σ, row-wise), so
     # per-chunk work is identical for scale on/off. Band-parallel on the same
