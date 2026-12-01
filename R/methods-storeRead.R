@@ -1455,8 +1455,10 @@ sd_view_ref <- function(sdf) {
         clash <- intersect(names(prefixed), .op_cols_read(op))
         if (length(clash) > 0L) {
             stop(sprintf(paste0("[storeRead][%s] a '%s' op reads '%s' after ",
-                "it was given a sample prefix; the %s compile cannot ",
-                "express that yet. Read with output = \"arrow\" instead."),
+                "it was given a sample prefix, which the %s query cannot ",
+                "express yet. Read through an Arrow output (\"query\", ",
+                "\"tibble\", \"terra\", \"sf\"), or run spatial queries ",
+                "with engine = \"terra\"."),
                 engine, op$type, clash[[1L]], engine), call. = FALSE)
         }
         switch(op$type,

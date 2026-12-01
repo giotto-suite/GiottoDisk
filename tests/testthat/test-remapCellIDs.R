@@ -119,7 +119,10 @@ test_that("the duckdb compile applies the prefix, and refuses a later id op", {
     expect_setequal(got$poly_ID, paste0("a::c", 1:6))
 
     later <- subset(gp@spatVector, poly_ID == "a::c2")
-    expect_error(storeRead(later, output = "duckdb"), "output = \"arrow\"")
+    expect_error(storeRead(later, output = "duckdb"), "Arrow output")
+    # the Arrow path applies it in order
+    expect_identical(dplyr::collect(storeRead(later, output = "query"))$poly_ID,
+        "a::c2")
 })
 
 test_that("a backed overlap prefixes its poly IDs and its store", {
