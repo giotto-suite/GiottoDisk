@@ -112,17 +112,20 @@ test_that("ops before the prefix match local IDs, ops after it prefixed ones", {
     expect_identical(spatIDs(sv), "a::c2")
 })
 
-test_that("the duckdb compile applies the prefix, and refuses a later id op", {
+test_that("the duckdb compile applies the prefix in order with later ops", {
     skip_if_not_installed("duckdb")
-    gp <- remapCellIDs(.remap_backed_poly(), prefix = "a")
+    gp <- .remap_backed_poly()
+    # narrowed on local IDs, namespaced, then filtered on prefixed ones
+    gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
+    gp <- remapCellIDs(gp, prefix = "a")
     got <- dplyr::collect(storeRead(gp@spatVector, output = "duckdb"))
-    expect_setequal(got$poly_ID, paste0("a::c", 1:6))
+    expect_setequal(got$poly_ID, paste0("a::c", 1:3))
 
-    later <- subset(gp@spatVector, poly_ID == "a::c2")
-    expect_error(storeRead(later, output = "duckdb"), "Arrow output")
-    # the Arrow path applies it in order
-    expect_identical(dplyr::collect(storeRead(later, output = "query"))$poly_ID,
-        "a::c2")
+    later <- subset(gp@spatVector, poly_ID %in% c("a::c2", "a::c5", "c3"))
+    expect_identical(
+        dplyr::collect(storeRead(later, output = "duckdb"))$poly_ID, "a::c2")
+    expect_identical(
+        dplyr::collect(storeRead(later, output = "query"))$poly_ID, "a::c2")
 })
 
 test_that("a backed overlap prefixes its poly IDs and its store", {

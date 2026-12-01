@@ -34,8 +34,8 @@
   it in Arrow. Requires GiottoClass 0.8.3.
 - Disk-backed polygons read through a `giottoMulti` carry `sample::` IDs. The
   prefix is an `id_prefix` op in the store's chain: ops queued before it match
-  the stored IDs, later ones the prefixed IDs. The duckdb and sedona reads
-  apply it, and refuse a later op on the same column. Backed overlaps keep
+  the stored IDs, later ones the prefixed IDs, in the Arrow reads and in the
+  duckdb and sedona queries alike. Backed overlaps keep
   theirs in `params` and cannot be aggregated with `overlapToMatrix()`.
   Requires GiottoClass 0.8.4.
 - `importCosMxDisk(protein_dir =)` reads the protein export of a CosMx
