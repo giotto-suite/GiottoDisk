@@ -36,13 +36,14 @@
     #    follows the memory budget (see .duckdb_connect())
     # Above this many ids, an axis membership predicate is registered and
     # joined rather than inlined by dbplyr as a literal IN list. Distinct from
-    # the sedona threshold below: same number, different engine, and a
-    # different rewrite (semi/anti join vs a VALUES subquery).
-    init_option("giottodisk.duckdb_in_subquery_threshold", 1000L)
+    # the sedona threshold below, which covers the tabular stores' SQL on
+    # both engines; both are set at the measured crossover.
+    init_option("giottodisk.duckdb_in_subquery_threshold", 100L)
     # -- plot
     init_option("giottodisk.plot_sample_max", 1e5)
     # -- sedona SQL translation
-    init_option("giottodisk.sedona_in_subquery_threshold", 1000L)
+    # above this many ids, a SQL `%in%` is registered and matched by subquery
+    init_option("giottodisk.sedona_in_subquery_threshold", 100L)
     # -- compiled kernels (GiottoKernels, Suggests). Used when installed;
     #    FALSE forces the R implementation.
     init_option("giottodisk.use_kernels", TRUE)

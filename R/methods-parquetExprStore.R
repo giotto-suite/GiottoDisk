@@ -130,7 +130,7 @@ NULL
     if (is.null(plan)) return(x)
     ids <- if (plan$use_anti) plan$dropped else if (!plan$gapless) plan$kept
            else integer(0L)
-    thresh <- getOption("giottodisk.duckdb_in_subquery_threshold", 1000L)
+    thresh <- getOption("giottodisk.duckdb_in_subquery_threshold", 100L)
     if (!inherits(x, "tbl_dbi") || length(ids) <= thresh) {
         for (p in .pe_axis_pred_exprs(plan, col)) x <- dplyr::filter(x, !!p)
         return(x)
