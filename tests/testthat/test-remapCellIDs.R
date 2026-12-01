@@ -144,3 +144,24 @@ test_that("a backed overlap prefixes its poly IDs and its store", {
     # aggregating it would join prefixed IDs to the local ones on disk
     expect_error(overlapToMatrix(out), "read through a giottoMulti")
 })
+
+test_that("a multi reads disk-backed polygons narrowed and namespaced", {
+    # initialized, so each child registers its cells and the multi has a
+    # spat_unit to narrow
+    mk <- function() {
+        suppressWarnings(GiottoClass::setPolygonInfo(GiottoClass::giotto(),
+            .remap_backed_poly(), name = "cell", centroids_to_spatlocs = TRUE,
+            verbose = FALSE))
+    }
+    mg <- suppressWarnings(GiottoClass::createGiottoMulti(list(a = mk(),
+        b = mk())))
+    mg <- suppressMessages(GiottoClass::subset(mg,
+        cells = c("a::c1", "a::c2", "b::c3")))
+    gps <- GiottoClass::getPolygonInfo(mg, return_giottoPolygon = TRUE)
+    expect_setequal(spatIDs(gps$a, use_cache = FALSE), c("a::c1", "a::c2"))
+    expect_setequal(spatIDs(gps$b, use_cache = FALSE), "b::c3")
+    # the default output is the store itself
+    sv <- GiottoClass::getPolygonInfo(mg)
+    expect_s4_class(sv$a, "parquetGeomBase")
+    expect_setequal(spatIDs(sv$a), c("a::c1", "a::c2"))
+})
