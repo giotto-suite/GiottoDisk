@@ -216,13 +216,12 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 # Centroids for the crop steps, in the predicate frame. Only the fetch is
 # local -- a backed `@coordinates` must be read first -- and the predicate is
 # GiottoClass's `spatRelate()`, so both backends answer the same question.
-# On a multi, cell_IDs are prefixed `<sample>::` to match the joint
+# On a multi, the getter already returns `<sample>::` cell_IDs, the joint
 # vocabulary.
 #
 #' @keywords internal
 #' @noRd
 .projected_points <- function(gobject, space, spat_unit = NULL) {
-    cell_ID <- NULL # NSE
     sl <- tryCatch(GiottoClass::getSpatialLocations(gobject,
         output = "spatLocsObj", spat_unit = spat_unit),
         error = function(e) NULL)
@@ -252,12 +251,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         child <- sl[[nm]]
         if (!inherits(child, "spatLocsObj")) return(NULL)
         # `[` owns the sample-resolution rule
-        child <- .materialize(.apply_space_to_subobj(child,
-            space[nm]))
-        dt <- data.table::copy(child[])
-        dt[, cell_ID := paste(nm, cell_ID, sep = "::")]
-        child[] <- dt
-        child
+        .materialize(.apply_space_to_subobj(child, space[nm]))
     })
     parts <- Filter(Negate(is.null), parts)
     if (length(parts) == 0L) return(NULL)
@@ -286,10 +280,11 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     parts <- lapply(names(gobject@objects), function(nm) {
         gp <- one(gobject@objects[[nm]], nm)
         if (is.null(gp)) return(NULL)
-        sv <- gp@spatVector
-        sv$poly_ID <- paste(nm, terra::values(sv)$poly_ID, sep = "::")
-        gp@spatVector <- sv
-        gp@unique_ID_cache <- terra::values(sv)$poly_ID
+        # only the geometry is read for a crop; a backed one is prefixed
+        # lazily, as it is read
+        gp@spatVector <- GiottoClass::remapCellIDs(gp, gp@spatVector,
+            prefix = nm)
+        gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
         gp
     })
     parts <- Filter(Negate(is.null), parts)
