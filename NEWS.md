@@ -32,6 +32,12 @@
   rather than evaluating the view again inside each sample. The multi's set
   is computed once into an Arrow table and each sample's share is read from
   it in Arrow. Requires GiottoClass 0.8.3.
+- Disk-backed polygons read through a `giottoMulti` carry `sample::` IDs. The
+  prefix is an `id_prefix` op in the store's chain: ops queued before it match
+  the stored IDs, later ones the prefixed IDs. The duckdb and sedona reads
+  apply it, and refuse a later op on the same column. Backed overlaps keep
+  theirs in `params` and cannot be aggregated with `overlapToMatrix()`.
+  Requires GiottoClass 0.8.4.
 - `importCosMxDisk(protein_dir =)` reads the protein export of a CosMx
   multiomic run: `$load_protein()` stores the raw intensities as
   `"protein"` (targets) and `"protein_neg"` (isotype controls, from the plex

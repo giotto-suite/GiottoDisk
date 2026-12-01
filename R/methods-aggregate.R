@@ -864,6 +864,13 @@ setMethod("overlapToMatrix", signature("overlapPointDisk"),
         ...
     ) {
     output <- match.arg(tolower(output), choices = c("store", "exprobj"))
+    # Namespaced by a multi read: the duckdb path reads the carrier's files
+    # directly, where the IDs are local, so the counts would join to nothing.
+    if (length(x@data@params$prefix_cols) > 0L) {
+        stop("[overlapToMatrix] this overlap was read through a giottoMulti ",
+            "and carries sample-prefixed IDs; aggregate the sample's own ",
+            "polygons instead.", call. = FALSE)
+    }
     engine <- .resolve_matrix_engine(engine, store_type)
     count_col <- .overlap_count_col(x, count_col, ...)
     # The overlap files always carry the fixed `poly_ID` / `feat_ID` schema;

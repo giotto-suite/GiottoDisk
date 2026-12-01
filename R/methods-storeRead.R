@@ -110,6 +110,12 @@ setMethod("storeRead", signature("queryableStore"), function(store,
     checkmate::assert_function(callback, null.ok = TRUE)
     output <- match.arg(output, choices = c("query", "tibble", "duckdb"))
     atab <- callNextMethod(store = store, ...)
+    # A store with no op chain carries its sample prefixes here; see
+    # `.store_prefix_col()`.
+    for (col in names(store@params$prefix_cols)) {
+        atab <- .op_id_prefix(atab,
+            list(col = col, prefix = store@params$prefix_cols[[col]]))
+    }
     if (!is.null(fields)) {
         atab <- dplyr::select(atab, dplyr::all_of(fields))
     }
@@ -1440,8 +1446,21 @@ sd_view_ref <- function(sdf) {
 
     distinct_cols <- NULL
     limit_n <- NULL
+    # ID prefixes (`id_prefix` ops), applied over the finished query. An op
+    # after one that reads its column would need that column rewritten
+    # here, which this compile does not do, so it is refused rather than
+    # matched against the unprefixed IDs.
+    prefixed <- list()
     for (op in store@ops) {
+        clash <- intersect(names(prefixed), .op_cols_read(op))
+        if (length(clash) > 0L) {
+            stop(sprintf(paste0("[storeRead][%s] a '%s' op reads '%s' after ",
+                "it was given a sample prefix; the %s compile cannot ",
+                "express that yet. Read with output = \"arrow\" instead."),
+                engine, op$type, clash[[1L]], engine), call. = FALSE)
+        }
         switch(op$type,
+            "id_prefix" = prefixed[[op$col]] <- op$prefix,
             "filter"   = where_clauses <- c(where_clauses, .r_expr_to_sql(op$expr)),
             "head"     = limit_n <- op$n,
             "distinct" = distinct_cols <- op$cols,
@@ -1504,7 +1523,33 @@ sd_view_ref <- function(sdf) {
     inner_sql <- trimws(sprintf('SELECT %s FROM "%s" %s',
         select_sql, base_view_name, where_sql))
     if (!is.null(limit_n)) inner_sql <- paste(inner_sql, "LIMIT", limit_n)
-    inner_sql
+    .sql_wrap_id_prefix(inner_sql, prefixed,
+        projected = distinct_cols %||% lazy_fields)
+}
+
+# Wrap a finished SELECT so each prefixed column comes out with its prefix.
+# `projected`: the columns the SELECT keeps, or NULL for all of them.
+.sql_wrap_id_prefix <- function(inner_sql, prefixed, projected = NULL) {
+    if (!is.null(projected)) prefixed <- prefixed[names(prefixed) %in% projected]
+    if (length(prefixed) == 0L) return(inner_sql)
+    cols <- names(prefixed)
+    repl <- vapply(cols, function(col) {
+        sprintf("('%s' || \"%s\") AS \"%s\"",
+            gsub("'", "''", prefixed[[col]], fixed = TRUE), col, col)
+    }, character(1L))
+    sprintf('SELECT * EXCLUDE (%s), %s FROM (%s) AS "_id_prefix"',
+        paste(sprintf('"%s"', cols), collapse = ", "),
+        paste(repl, collapse = ", "), inner_sql)
+}
+
+# The columns an op reads, for the SQL compile's prefix check.
+.op_cols_read <- function(op) {
+    switch(op$type %||% "",
+        "filter"    = all.vars(op$expr),
+        "distinct"  = op$cols,
+        "id_filter" = unique(c(names(op$by), unname(op$by))),
+        "join"      = unique(c(names(op$by), unname(op$by))),
+        character(0L))
 }
 
 
@@ -1690,6 +1735,7 @@ sd_view_ref <- function(sdf) {
             # spat_relate needs the `geom` column materialized so the arrow
             # path can build a SpatVector and call terra::relate.
             "spat_relate" = "geom",
+            "id_prefix" = op$col,
             character(0L)
         )
     })
