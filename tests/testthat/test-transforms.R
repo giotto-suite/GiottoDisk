@@ -253,6 +253,9 @@ test_that("affine: every output reads the matrix pre-multiplied", {
         ord(unname(expected)), tolerance = 1e-9)
     expect_equal(ord(unname(terra::crds(storeRead(s2, output = "terra")))),
         ord(unname(expected)), tolerance = 1e-9)
+    vx <- storeRead(s2, output = "vertex_dt")
+    expect_equal(ord(unname(cbind(vx$x, vx$y))), ord(unname(expected)),
+        tolerance = 1e-9)
     expect_equal(as.vector(ext(s2, exact = TRUE)),
         c(xmin = min(expected[, 1]), xmax = max(expected[, 1]),
             ymin = min(expected[, 2]), ymax = max(expected[, 2])),

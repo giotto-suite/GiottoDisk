@@ -126,6 +126,46 @@ test_that("transcript coordinates and vendor cell assignment are kept", {
     expect_true("Membrane" %in% tx$CellComp)
 })
 
+test_that("micron = TRUE scales polygons, cell centers and transcripts", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    reader <- function(micron) {
+        p <- tempfile("cosmx_proj_")
+        dir.create(p)
+        suppressWarnings(importCosMxDisk(d, backend = p, version = "v6",
+                                         micron = micron))
+    }
+    gp <- suppressWarnings(suppressMessages(
+        reader(FALSE)$create_gobject(verbose = FALSE)))
+    gu <- suppressWarnings(suppressMessages(
+        reader(TRUE)$create_gobject(verbose = FALSE)))
+
+    sp <- GiottoClass::getSpatialLocations(gp, output = "data.table")
+    su <- GiottoClass::getSpatialLocations(gu, output = "data.table")
+    expect_identical(su$cell_ID, sp$cell_ID)
+    expect_equal(su[cell_ID == "c_1_2_1", c(sdimx, sdimy)],
+                 0.12028 * c(5100, 99990))
+    expect_equal(su$sdimy, 0.12028 * sp$sdimy)
+
+    pp <- GiottoClass::getPolygonInfo(gp, polygon_name = "cell",
+                                      return_giottoPolygon = FALSE)
+    pu <- GiottoClass::getPolygonInfo(gu, polygon_name = "cell",
+                                      return_giottoPolygon = FALSE)
+    expect_equal(as.vector(ext(pu)), 0.12028 * as.vector(ext(pp)))
+    vp <- data.table::as.data.table(pp, geom = "XY")
+    vu <- data.table::as.data.table(pu, geom = "XY")
+    expect_equal(nrow(vu), nrow(vp))
+    expect_equal(range(vu$y), 0.12028 * range(vp$y))
+
+    tx <- storeRead(reader(TRUE)$load_transcripts(output = "store",
+                                                  verbose = FALSE),
+                    output = "tibble")
+    expect_setequal(tx[tx$cell == "c_1_2_1", ]$y_index,
+                    0.12028 * c(99990, 100000))
+})
+
 test_that("the tx_file is converted to parquet once and reused", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
