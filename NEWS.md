@@ -114,6 +114,12 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- The Stereo-seq disk reader's `create_gobject()` takes `load_transcripts`, and
+  the reader has `$load_transcripts()`: the bin1 spots of the bin GEF as a
+  tiled points store of feature type `"rna"`, one point per spot and gene at
+  the spot's center, with the spot's count of that gene as `count`. The GEF
+  is read in gene chunks of about `giottodisk.gef_batch_rows` records. It
+  cannot be combined with `load_binpoints`.
 - `as(<store>, "dgCMatrix")` reads the store into memory without the size
   guard of `storeRead(output = "dgcmatrix")` (`giottodisk.dgc_max_rows` /
   `_cols`): coercing is an explicit request for the values. Code written for
@@ -169,6 +175,11 @@
 - `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with
   `version = "default"` (the default) failed to load transcripts
   (`'arg' should be one of "v6", "legacy"`). `"default"` now reads them as `"v6"`.
+- `importStereoSeqDisk()` places square bins (`type = "bin"`) at their center: the
+  GEF's coordinates, the bin's lowest x and y, plus half the bin size. They were placed at
+  that corner, half a bin off the image. Their cell metadata gets `array_row` and
+  `array_col`, the bin's position in the grid. Parent bins (`load_bin_mapping`) are found
+  from the centers.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

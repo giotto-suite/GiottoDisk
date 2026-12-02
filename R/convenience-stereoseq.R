@@ -112,6 +112,27 @@ setMethod(
         }
         obj@calls$load_binpoints <- bp_fun
 
+        # transcripts (disk): the bin1 spots as a points store
+        tx_fun <- function(
+            path        = .def_bin1_path,
+            gene_column = gene_col_,
+            negative_y  = obj@negative_y,
+            output      = c("giottoPoints", "store"),
+            verbose     = NULL,
+            ...
+        ) {
+            .stereoseq_transcripts_disk(
+                path        = path,
+                gsource     = gsrc,
+                gene_column = gene_column,
+                negative_y  = negative_y,
+                output      = output,
+                verbose     = verbose,
+                ...
+            )
+        }
+        obj@calls$load_transcripts <- tx_fun
+
         # create_gobject (disk variant). Mirrors the parent's gobject_fun
         # body but: (a) initializes the giotto via createGiottoObject(
         # backend = gsrc, ...) instead of bare giotto(), and (b) the
@@ -123,6 +144,7 @@ setMethod(
             load_expression = TRUE,
             load_spatlocs   = TRUE,
             load_binpoints  = FALSE,
+            load_transcripts = FALSE,
             load_image      = TRUE,
             load_mask       = TRUE,
             load_polygons   = (obj@type == "cell"),
@@ -146,7 +168,8 @@ setMethod(
                 a <- as.list(environment())
                 a$load_bin_mapping <- FALSE
                 g <- .create_units(a, "bin_size", bin_size,
-                    once = c("load_image", "load_mask", "load_binpoints"),
+                    once = c("load_image", "load_mask", "load_binpoints",
+                        "load_transcripts"),
                     create_for = function(b) obj@calls$create_gobject)
                 if (isTRUE(load_bin_mapping) && load_spatlocs) {
                     g <- .stereoseq_add_parent_bins(g, bin_size,
@@ -161,6 +184,12 @@ setMethod(
             }
 
             spat_unit <- if (type == "bin") bin_size else "cell"
+
+            if (isTRUE(load_binpoints) && isTRUE(load_transcripts)) {
+                stop("[StereoSeqDiskReader] `load_binpoints` and ",
+                    "`load_transcripts` both set the \"rna\" points; choose one.",
+                    call. = FALSE)
+            }
 
             # Match parent's guard: spatlocs needs expression coords
             if (load_spatlocs && !load_expression) {
@@ -202,6 +231,7 @@ setMethod(
                         bin_coords = bin_coords,
                         negative_y = negative_y,
                         spat_unit  = spat_unit,
+                        bin_size   = bin_size,
                         verbose    = verbose
                     )
                 } else {
@@ -216,6 +246,12 @@ setMethod(
                     )
                 }
                 g <- GiottoClass::setGiotto(g, sl, verbose = verbose)
+            }
+            if (type == "bin" && !is.null(bin_coords)) {
+                g <- GiottoClass::addCellMetadata(g, spat_unit = spat_unit,
+                    feat_type = "rna",
+                    new_metadata = .stereoseq_bin_grid(bin_coords, bin_size),
+                    by_column = TRUE, column_cell_ID = "cell_ID")
             }
 
             # binpoints (disk)
@@ -233,6 +269,24 @@ setMethod(
                     verbose     = verbose
                 )
                 g <- GiottoClass::setGiotto(g, gbp, verbose = verbose)
+            }
+
+            # transcripts (disk)
+            if (load_transcripts) {
+                if (is.null(bin1_path)) {
+                    stop("[StereoSeqDiskReader] no bin GEF for bin1 transcripts. ",
+                         "Provide `bin1_path` explicitly or ensure a *.tissue.gef",
+                         " or *.gef is present.", call. = FALSE)
+                }
+                gpoints <- funs$load_transcripts(
+                    path        = bin1_path,
+                    gene_column = gene_column,
+                    negative_y  = negative_y,
+                    verbose     = verbose
+                )
+                for (gp in gpoints) {
+                    g <- GiottoClass::setGiotto(g, gp, verbose = verbose)
+                }
             }
 
             # image (inherited; in-mem)
@@ -447,19 +501,97 @@ importStereoSeqDisk <- function(
 }
 
 
+# The bin1 spots of a bin GEF as a points store: one point per spot and gene,
+# at the spot's center (its x and y plus 0.5), with the spot's count of that
+# gene as `count`. The GEF is read in gene chunks of about `.gef_batch_rows()`
+# records into parquet files, which are then tiled.
+.stereoseq_transcripts_disk <- function(path, gsource,
+                                        gene_column = c("geneName", "geneID"),
+                                        negative_y = TRUE,
+                                        output = c("giottoPoints", "store"),
+                                        verbose = NULL, ...) {
+    if (is.null(path) || length(path) == 0L || !file.exists(path)) {
+        stop("[StereoSeqDiskReader] no bin GEF for the transcripts. ",
+             "Provide `path` explicitly or ensure a *.tissue.gef or *.gef ",
+             "is present.", call. = FALSE)
+    }
+    checkmate::assert_class(gsource, "gsource")
+    gene_column <- match.arg(gene_column)
+    output <- match.arg(output)
+    GiottoUtils::package_check("rhdf5", repository = "Bioc")
+    GiottoUtils::package_check("arrow")
+
+    GiottoUtils::vmsg(.v = verbose,
+        "[stereoseq_transcripts_disk] bin1 spots of", basename(path))
+
+    gene_dt <- data.table::setDT(rhdf5::h5read(path, "geneExp/bin1/gene"))
+    cnt   <- as.numeric(gene_dt$count)
+    genes <- as.character(gene_dt[[gene_column]])
+    cum   <- c(0, cumsum(cnt))
+
+    # gene ranges of at most `max_rows` records; a larger gene is its own range
+    max_rows <- .gef_batch_rows()
+    starts <- integer(0L)
+    g <- 1L
+    while (g <= length(cnt)) {
+        starts <- c(starts, g)
+        hi <- max(g, findInterval(cum[g] + max_rows, cum) - 1L)
+        g <- min(hi, length(cnt)) + 1L
+    }
+    ends <- c(starts[-1L] - 1L, length(cnt))
+
+    dir <- tempfile("stereoseq_tx_")
+    dir.create(dir)
+    on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+    sign_y <- if (isTRUE(negative_y)) -1 else 1
+    for (k in seq_along(starts)) {
+        g_lo <- starts[[k]]
+        g_hi <- ends[[k]]
+        n <- cum[g_hi + 1L] - cum[g_lo]
+        if (n <= 0) next
+        rec <- rhdf5::h5read(path, "geneExp/bin1/expression",
+            start = cum[g_lo] + 1, count = n)
+        arrow::write_parquet(arrow::arrow_table(
+            feat_ID = rep.int(genes[g_lo:g_hi], cnt[g_lo:g_hi]),
+            x       = as.numeric(rec$x) + 0.5,
+            y       = sign_y * (as.numeric(rec$y) + 0.5),
+            count   = as.integer(rec$count)
+        ), file.path(dir, sprintf("part-%05d.parquet", k)))
+        rm(rec)
+    }
+
+    qs <- as(fileStore(path = dir, read_fun = .overlap_read_fun),
+        "queryableStore")
+    # the Rust writer (GiottoIngest), if installed, reads the files directly
+    qs@params$points_spec <- .ingest_points_spec(dir)
+    tx_store <- sourceWrite(gsource, qs,
+        store_type = "parquetGeomTile",
+        type = "points",
+        id_col = "feat_ID",
+        sdimx = "x",
+        sdimy = "y",
+        verbose = verbose,
+        ...
+    )
+    .tx_points_out(tx_store, output, "rna", NULL)
+}
+
+
 # Parent-bin columns between the bin units of one object. SAW writes binN
 # coordinates as origin-aligned multiples of N, so a binM bin at (x, y) lies in
 # the binN bin at (x %/% N * N, y %/% N * N) whenever N is a multiple of M.
-# Coordinates come from each unit's raw spatlocs (y un-negated); the columns
-# go through `.add_parent_units`.
+# Those coordinates are each unit's raw spatlocs (y un-negated) less half its
+# bin size, the spatlocs being bin centers; the columns go through
+# `.add_parent_units`.
 .stereoseq_add_parent_bins <- function(gobject, bin_sizes, negative_y = TRUE,
                                        verbose = NULL) {
     n <- as.integer(sub("^bin", "", bin_sizes))
-    xy <- lapply(bin_sizes, function(su) {
-        sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = su,
+    xy <- lapply(seq_along(bin_sizes), function(i) {
+        sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = bin_sizes[[i]],
             name = "raw", output = "data.table")
         y <- if (isTRUE(negative_y)) -sl$sdimy else sl$sdimy
-        list(id = sl$cell_ID, x = sl$sdimx, y = y)
+        list(id = sl$cell_ID, x = round(sl$sdimx - n[[i]] / 2),
+            y = round(y - n[[i]] / 2))
     })
     for (i in seq_along(bin_sizes)) {
         parents <- which(n > n[i] & n %% n[i] == 0L)
@@ -480,10 +612,12 @@ importStereoSeqDisk <- function(
 
 # Build a spatLocsObj from the (x, y) -> bin_ID map captured during ingest.
 # Mirrors `.stereoseq_build_spatlocs()`'s bin branch in Giotto exactly --
-# same `bin_<id>` naming, same y flip -- so IDs line up with the expression
-# store column names whichever path produced them.
+# same `bin_<id>` naming, bins at their center (the map's x and y plus half
+# the bin size), same y flip -- so IDs line up with the expression store
+# column names whichever path produced them.
 .stereoseq_spatlocs_from_coords <- function(
-    bin_coords, negative_y = TRUE, spat_unit = NULL, verbose = NULL
+    bin_coords, negative_y = TRUE, spat_unit = NULL, bin_size = spat_unit,
+    verbose = NULL
 ) {
     x <- y <- bin_ID <- cell_ID <- NULL  # data.table vars
 
@@ -498,10 +632,11 @@ importStereoSeqDisk <- function(
     }
     spat_locs[, cell_ID := paste0("bin_", bin_ID)]
     spat_locs <- spat_locs[, .(cell_ID, x, y)]
-    spat_locs[, x := as.integer(x)]
-    spat_locs[, y := as.integer(y)]
+    half <- as.numeric(sub("^bin", "", bin_size)) / 2
+    spat_locs[, x := as.numeric(x) + half]
+    spat_locs[, y := as.numeric(y) + half]
     if (isTRUE(negative_y)) {
-        spat_locs[, y := 0L - y]
+        spat_locs[, y := 0 - y]
     }
 
     GiottoUtils::vmsg(.v = verbose,
@@ -514,5 +649,17 @@ importStereoSeqDisk <- function(
         spat_unit   = spat_unit,
         provenance  = spat_unit,
         verbose     = FALSE
+    )
+}
+
+# The bins' grid position as cell metadata, as `.stereoseq_bin_grid()` in
+# Giotto: array_row and array_col, the bin's lowest y and x over the bin size.
+# `bin_coords`: x, y and bin_ID per bin.
+.stereoseq_bin_grid <- function(bin_coords, bin_size) {
+    n <- as.numeric(sub("^bin", "", bin_size))
+    data.table::data.table(
+        cell_ID   = paste0("bin_", bin_coords$bin_ID),
+        array_row = as.integer(bin_coords$y %/% n),
+        array_col = as.integer(bin_coords$x %/% n)
     )
 }
