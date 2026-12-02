@@ -25,7 +25,7 @@ Imports:
     digest,
     dplyr,
     Giotto (>= 4.3.9),
-    GiottoClass (>= 0.8.2),
+    GiottoClass (>= 0.8.4),
     GiottoUtils (>= 0.2.9),
     igraph,
     jsonlite,
@@ -116,6 +116,7 @@ Collate:
     'methods-snapshotSidecars.R'
     'methods-sourceWrite.R'
     'methods-sourceAdopt.R'
+    'methods-sourceInfo.R'
     'methods-sourcePrune.R'
     'methods-sourceSchema.R'
     'methods-spatRelate.R'

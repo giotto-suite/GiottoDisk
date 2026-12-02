@@ -27,6 +27,17 @@
   by `snapshotLoad()` and place their geometry as before.
 
 ## changes
+- A view resolved on a `giottoMulti` with disk-backed samples narrows each
+  sample to the cells the multi decided, bounded by the multi's subset,
+  rather than evaluating the view again inside each sample. The multi's set
+  is computed once into an Arrow table and each sample's share is read from
+  it in Arrow. Requires GiottoClass 0.8.3.
+- Disk-backed polygons read through a `giottoMulti` carry `sample::` IDs. The
+  prefix is an `id_prefix` op in the store's chain: ops queued before it match
+  the stored IDs, later ones the prefixed IDs, in the Arrow reads and in the
+  duckdb and sedona queries alike. Backed overlaps keep
+  theirs in `params` and cannot be aggregated with `overlapToMatrix()`.
+  Requires GiottoClass 0.8.4.
 - `importCosMxDisk(protein_dir =)` reads the protein export of a CosMx
   multiomic run: `$load_protein()` stores the raw intensities as
   `"protein"` (targets) and `"protein_neg"` (isotype controls, from the plex
@@ -76,6 +87,12 @@
   type, as Giotto's readers do: a gene keeps its name when an antibody shares
   it (CytAssist protein runs gave `CD4--1` for the gene). Inputs record their
   names before disambiguation in `params$raw_feat_ids`.
+- `sourceInfo()` summarizes a project's disk use: bytes in the vault, in
+  images and in snapshot folders, snapshot counts, and what `sourcePrune()`
+  would free now or keeps for recently deleted snapshots.
+- `snapshotInfo(sizes = TRUE)` adds each snapshot's bytes: its folder, the
+  artifacts only it keeps (what deleting it and pruning frees) and those it
+  shares with other snapshots.
 - Each snapshot records what the save was: who made it, the session and the
   snapshot it came from, whether to keep it, a description and labels
   (`snapshotSave(keep =, creator =, session =, parents =, description =,
@@ -107,6 +124,12 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- The Stereo-seq disk reader's `create_gobject()` takes `load_transcripts`, and
+  the reader has `$load_transcripts()`: the bin1 spots of the bin GEF as a
+  tiled points store of feature type `"rna"`, one point per spot and gene at
+  the spot's center, with the spot's count of that gene as `count`. The GEF
+  is read in gene chunks of about `giottodisk.gef_batch_rows` records. It
+  cannot be combined with `load_binpoints`.
 - `as(<store>, "dgCMatrix")` reads the store into memory without the size
   guard of `storeRead(output = "dgcmatrix")` (`giottodisk.dgc_max_rows` /
   `_cols`): coercing is an explicit request for the values. Code written for
@@ -145,6 +168,15 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- duckdb and sedona reads of a store filtered by a long ID list are fast
+  again. Above 100 IDs the list is registered with the engine instead of
+  written into the query, which made every read of the atera polygons,
+  saved with a 169k-ID filter, take 5 s on duckdb and 1 s on sedona; they
+  now take 0.05-0.08 s. The `giottodisk.*_in_subquery_threshold` defaults
+  move from 1000 to 100.
+- A crop view on a disk-backed `giottoMulti` keeps the cells it covers. The
+  cells were prefixed with their sample twice, so the crop matched nothing;
+  a polygon crop over disk-backed polygons failed outright.
 - Readers and PCA no longer fail with `unable to find an inherited method for
   function '.store_nostate'` (or a later, unrelated error) when a forked worker
   dies. Forked steps run `gc()` first, so leftover mirai contexts are not
@@ -153,6 +185,11 @@
 - `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with
   `version = "default"` (the default) failed to load transcripts
   (`'arg' should be one of "v6", "legacy"`). `"default"` now reads them as `"v6"`.
+- `importStereoSeqDisk()` places square bins (`type = "bin"`) at their center: the
+  GEF's coordinates, the bin's lowest x and y, plus half the bin size. They were placed at
+  that corner, half a bin off the image. Their cell metadata gets `array_row` and
+  `array_col`, the bin's position in the grid. Parent bins (`load_bin_mapping`) are found
+  from the centers.
 - `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with protein
   and the RNA read only as transcripts (`load_expression = FALSE,
   load_transcripts = TRUE`) left the RNA cell metadata empty: `meta_cols`

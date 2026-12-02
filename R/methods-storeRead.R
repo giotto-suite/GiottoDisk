@@ -110,6 +110,12 @@ setMethod("storeRead", signature("queryableStore"), function(store,
     checkmate::assert_function(callback, null.ok = TRUE)
     output <- match.arg(output, choices = c("query", "tibble", "duckdb"))
     atab <- callNextMethod(store = store, ...)
+    # A store with no op chain carries its sample prefixes here; see
+    # `.store_prefix_col()`.
+    for (col in names(store@params$prefix_cols)) {
+        atab <- .op_id_prefix(atab,
+            list(col = col, prefix = store@params$prefix_cols[[col]]))
+    }
     if (!is.null(fields)) {
         atab <- dplyr::select(atab, dplyr::all_of(fields))
     }
@@ -1438,11 +1444,35 @@ sd_view_ref <- function(sdf) {
         ))
     }
 
+    # The chain compiles to one flat SELECT, whose WHERE reads the columns as
+    # stored. An `id_prefix` op is applied by wrapping that SELECT. An op
+    # after it that reads the prefixed column starts a new stage: the query
+    # so far, prefix applied, becomes the FROM of the next SELECT, which the
+    # engines inline into one plan rather than materialize.
+    from_sql <- sprintf('"%s"', base_view_name)
+    alias <- base_view_name
+    n_stage <- 1L
     distinct_cols <- NULL
     limit_n <- NULL
+    prefixed <- list()
     for (op in store@ops) {
+        if (length(intersect(names(prefixed), .op_cols_read(op))) > 0L) {
+            inner <- .sql_stage_select(from_sql, where_clauses,
+                .sql_select_cols(distinct_cols), limit_n)
+            inner <- .sql_wrap_id_prefix(inner, prefixed,
+                projected = distinct_cols)
+            n_stage <- n_stage + 1L
+            alias <- sprintf("_stage%d", n_stage)
+            from_sql <- sprintf('(%s) AS "%s"', inner, alias)
+            where_clauses <- character(0L)
+            distinct_cols <- NULL
+            limit_n <- NULL
+            prefixed <- list()
+        }
         switch(op$type,
-            "filter"   = where_clauses <- c(where_clauses, .r_expr_to_sql(op$expr)),
+            "id_prefix" = prefixed[[op$col]] <- op$prefix,
+            "filter"   = where_clauses <- c(where_clauses,
+                .r_expr_to_sql(op$expr, register_id_fn)),
             "head"     = limit_n <- op$n,
             "distinct" = distinct_cols <- op$cols,
             "spat_relate" = {
@@ -1469,7 +1499,7 @@ sd_view_ref <- function(sdf) {
                 keys <- unname(op$by)
                 join_conds <- vapply(keys, function(k) {
                     sprintf('"%s"."%s" = "%s"."%s"',
-                        id_view_name, k, base_view_name, k)
+                        id_view_name, k, alias, k)
                 }, FUN.VALUE = character(1L))
                 where_clauses <- c(where_clauses, sprintf(
                     'EXISTS (SELECT 1 FROM "%s" WHERE %s)',
@@ -1486,25 +1516,64 @@ sd_view_ref <- function(sdf) {
         )
     }
 
-    where_sql <- if (length(where_clauses) > 0L) {
-        paste("WHERE", paste(where_clauses, collapse = " AND "))
-    } else {
-        ""
-    }
     # Column projection — DISTINCT op wins (it specifies its own cols);
     # otherwise honor `lazy_fields` if the caller narrowed via `[, j]` or
     # `fields = ...`; otherwise project everything.
     select_sql <- if (!is.null(distinct_cols)) {
-        paste("DISTINCT", paste(sprintf('"%s"', distinct_cols), collapse = ", "))
+        .sql_select_cols(distinct_cols)
     } else if (!is.null(lazy_fields)) {
         paste(sprintf('"%s"', lazy_fields), collapse = ", ")
     } else {
         "*"
     }
-    inner_sql <- trimws(sprintf('SELECT %s FROM "%s" %s',
-        select_sql, base_view_name, where_sql))
-    if (!is.null(limit_n)) inner_sql <- paste(inner_sql, "LIMIT", limit_n)
-    inner_sql
+    inner_sql <- .sql_stage_select(from_sql, where_clauses, select_sql,
+        limit_n)
+    .sql_wrap_id_prefix(inner_sql, prefixed,
+        projected = distinct_cols %||% lazy_fields)
+}
+
+# One stage of the compiled chain.
+.sql_stage_select <- function(from_sql, where_clauses, select_sql,
+                              limit_n = NULL) {
+    where_sql <- if (length(where_clauses) > 0L) {
+        paste("WHERE", paste(where_clauses, collapse = " AND "))
+    } else {
+        ""
+    }
+    out <- trimws(sprintf("SELECT %s FROM %s %s", select_sql, from_sql,
+        where_sql))
+    if (!is.null(limit_n)) out <- paste(out, "LIMIT", limit_n)
+    out
+}
+
+.sql_select_cols <- function(distinct_cols = NULL) {
+    if (is.null(distinct_cols)) return("*")
+    paste("DISTINCT", paste(sprintf('"%s"', distinct_cols), collapse = ", "))
+}
+
+# Wrap a finished SELECT so each prefixed column comes out with its prefix.
+# `projected`: the columns the SELECT keeps, or NULL for all of them.
+.sql_wrap_id_prefix <- function(inner_sql, prefixed, projected = NULL) {
+    if (!is.null(projected)) prefixed <- prefixed[names(prefixed) %in% projected]
+    if (length(prefixed) == 0L) return(inner_sql)
+    cols <- names(prefixed)
+    repl <- vapply(cols, function(col) {
+        sprintf("('%s' || \"%s\") AS \"%s\"",
+            gsub("'", "''", prefixed[[col]], fixed = TRUE), col, col)
+    }, character(1L))
+    sprintf('SELECT * EXCLUDE (%s), %s FROM (%s) AS "_id_prefix"',
+        paste(sprintf('"%s"', cols), collapse = ", "),
+        paste(repl, collapse = ", "), inner_sql)
+}
+
+# The columns an op reads: where the SQL compile starts a new stage.
+.op_cols_read <- function(op) {
+    switch(op$type %||% "",
+        "filter"    = all.vars(op$expr),
+        "distinct"  = op$cols,
+        "id_filter" = unique(c(names(op$by), unname(op$by))),
+        "join"      = unique(c(names(op$by), unname(op$by))),
+        character(0L))
 }
 
 
@@ -1562,7 +1631,7 @@ sd_view_ref <- function(sdf) {
 # Half-plane filter exprs (a*x_index + b*y_index >= c) translate naturally
 # since arithmetic operators map directly to SQL.
 # Falls back to deparse() with a warning for unrecognised operators.
-.r_expr_to_sql <- function(expr) {
+.r_expr_to_sql <- function(expr, register_id_fn = NULL) {
     if (is.name(expr)) return(sprintf('"%s"', as.character(expr)))
     if (is.atomic(expr)) {
         if (is.character(expr)) {
@@ -1581,8 +1650,8 @@ sd_view_ref <- function(sdf) {
     }
     fn   <- as.character(expr[[1L]])
     args <- as.list(expr[-1L])
-    L <- function() .r_expr_to_sql(args[[1L]])
-    R <- function() .r_expr_to_sql(args[[2L]])
+    L <- function() .r_expr_to_sql(args[[1L]], register_id_fn)
+    R <- function() .r_expr_to_sql(args[[2L]], register_id_fn)
     switch(fn,
         "=="   = sprintf("%s = %s",     L(), R()),
         "!="   = sprintf("%s != %s",    L(), R()),
@@ -1599,15 +1668,15 @@ sd_view_ref <- function(sdf) {
         "&&"   = sprintf("(%s AND %s)", L(), R()),
         "|"    = ,
         "||"   = sprintf("(%s OR %s)",  L(), R()),
-        "!"    = sprintf("NOT (%s)",    .r_expr_to_sql(args[[1L]])),
-        "("    = sprintf("(%s)",        .r_expr_to_sql(args[[1L]])),
+        "!"    = sprintf("NOT (%s)",    L()),
+        "("    = sprintf("(%s)",        L()),
         "%in%" = {
             rhs <- args[[2L]]
             # inline c(...) literals arrive as call objects — evaluate them
             if (is.call(rhs)) rhs <- eval(rhs)
-            .sql_in_clause(L(), rhs)
+            .sql_in_clause(L(), rhs, register_id_fn)
         },
-        "is.na" = sprintf("%s IS NULL", .r_expr_to_sql(args[[1L]])),
+        "is.na" = sprintf("%s IS NULL", L()),
         {
             warning(sprintf(
                 "[storeRead][sedona] unsupported op '%s' in filter expression; using deparse()",
@@ -1690,6 +1759,7 @@ sd_view_ref <- function(sdf) {
             # spat_relate needs the `geom` column materialized so the arrow
             # path can build a SpatVector and call terra::relate.
             "spat_relate" = "geom",
+            "id_prefix" = op$col,
             character(0L)
         )
     })
@@ -1720,12 +1790,20 @@ sd_view_ref <- function(sdf) {
     base
 }
 
-# Emit a SQL IN clause, switching to a VALUES subquery above the threshold to
-# allow DataFusion to use a hash join rather than a flat literal list scan.
-# Shared by the sedona and duckdb paths, so the VALUES column is named
-# explicitly: DataFusion defaults it to `column1`, DuckDB to `col0`.
-.sql_in_clause <- function(col_sql, vals) {
-    threshold <- getOption("giottodisk.sedona_in_subquery_threshold", 1000L)
+# Emit a SQL IN clause. A long list is registered with the engine as a table
+# and matched with a subquery: written into the query text instead, it is
+# parsed and planned on every read, which on 169k IDs took 2-3 s against
+# 8-11 ms registered (duckdb, sedona). A short list stays inline, where it is
+# a constant filter the scan can prune row groups with; below about 100 IDs
+# inline was also 1-2 ms faster. Without a registration hook the long list
+# falls back to a VALUES subquery, named explicitly since DataFusion calls
+# the column `column1` and DuckDB `col0`.
+.sql_in_clause <- function(col_sql, vals, register_id_fn = NULL) {
+    threshold <- getOption("giottodisk.sedona_in_subquery_threshold", 100L)
+    if (length(vals) > threshold && !is.null(register_id_fn)) {
+        name <- register_id_fn(arrow::arrow_table(v = vals))
+        return(sprintf('%s IN (SELECT "v" FROM "%s")', col_sql, name))
+    }
     if (length(vals) > threshold) {
         vals_sql <- if (is.character(vals)) {
             paste(sprintf("('%s')", gsub("'", "''", vals)), collapse = ", ")

@@ -4,6 +4,8 @@
 \alias{remapCellIDs,ANY,parquetEdgeStore-method}
 \alias{remapCellIDs,ANY,parquetExprStore-method}
 \alias{remapCellIDs,ANY,unionParquetExprStore-method}
+\alias{remapCellIDs,giottoPolygon,parquetGeomBase-method}
+\alias{remapCellIDs,giottoPolygon,overlapPointDisk-method}
 \title{Namespace a store's cell IDs}
 \usage{
 \S4method{remapCellIDs}{ANY,parquetEdgeStore}(x, y, prefix, ...)
@@ -11,6 +13,10 @@
 \S4method{remapCellIDs}{ANY,parquetExprStore}(x, y, prefix, ...)
 
 \S4method{remapCellIDs}{ANY,unionParquetExprStore}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,parquetGeomBase}(x, y, prefix, ...)
+
+\S4method{remapCellIDs}{giottoPolygon,overlapPointDisk}(x, y, prefix, ...)
 }
 \arguments{
 \item{x}{subobject holding \code{y}}

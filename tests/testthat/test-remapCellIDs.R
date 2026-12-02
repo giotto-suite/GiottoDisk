@@ -79,3 +79,95 @@ test_that("a union expression store prefixes itself and its substores", {
     expect_identical(unlist(lapply(u@stores, colnames)), want)
     expect_identical(colnames(storeRead(u, output = "dgcmatrix")), want)
 })
+
+# polygon stores: the prefix is an op in the chain -------------------------
+
+.remap_backed_poly <- function(n = 6L) {
+    sv <- terra::vect(data.frame(x = seq_len(n), y = seq_len(n),
+        poly_ID = paste0("c", seq_len(n))), geom = c("x", "y"), crs = "")
+    new("giottoPolygon", spatVector = parquetGeomStore() |> storeWrite(sv),
+        name = "cell")
+}
+
+test_that("a polygon store reads its poly_IDs with the prefix", {
+    gp <- .remap_backed_poly()
+    out <- remapCellIDs(gp, prefix = "a")
+    want <- paste0("a::c", 1:6)
+    expect_setequal(spatIDs(out), want)
+    expect_setequal(terra::values(as.terra(out@spatVector))$poly_ID, want)
+    # the store as written is untouched
+    expect_setequal(spatIDs(gp), paste0("c", 1:6))
+    expect_error(remapCellIDs(out, out@spatVector, prefix = "b"),
+        "already namespaced")
+})
+
+test_that("ops before the prefix match local IDs, ops after it prefixed ones", {
+    gp <- .remap_backed_poly()
+    # narrowed first, as a multi getter does, then namespaced
+    gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
+    out <- remapCellIDs(gp, prefix = "a")
+    expect_setequal(spatIDs(out), paste0("a::c", 1:3))
+    # a filter on the namespaced output speaks the prefixed IDs
+    sv <- subset(out@spatVector, poly_ID == "a::c2")
+    expect_identical(spatIDs(sv), "a::c2")
+})
+
+test_that("the duckdb compile applies the prefix in order with later ops", {
+    skip_if_not_installed("duckdb")
+    gp <- .remap_backed_poly()
+    # narrowed on local IDs, namespaced, then filtered on prefixed ones
+    gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
+    gp <- remapCellIDs(gp, prefix = "a")
+    got <- dplyr::collect(storeRead(gp@spatVector, output = "duckdb"))
+    expect_setequal(got$poly_ID, paste0("a::c", 1:3))
+
+    later <- subset(gp@spatVector, poly_ID %in% c("a::c2", "a::c5", "c3"))
+    expect_identical(
+        dplyr::collect(storeRead(later, output = "duckdb"))$poly_ID, "a::c2")
+    expect_identical(
+        dplyr::collect(storeRead(later, output = "query"))$poly_ID, "a::c2")
+})
+
+test_that("a backed overlap prefixes its poly IDs and its store", {
+    sq <- expand.grid(cx = c(10, 20) + 0.3, cy = 10.3)
+    wkt <- sprintf(
+        "POLYGON ((%1$s %2$s, %3$s %2$s, %3$s %4$s, %1$s %4$s, %1$s %2$s))",
+        sq$cx - 4, sq$cy - 4, sq$cx + 4, sq$cy + 4)
+    polys <- terra::vect(wkt, crs = "")
+    polys$poly_ID <- c("p1", "p2")
+    g <- expand.grid(x = seq(0.5, 29.5, by = 1), y = seq(0.5, 19.5, by = 1))
+    g$feat_ID <- "a"
+    pts <- parquetGeomStore() |>
+        storeWrite(terra::vect(g, geom = c("x", "y"), crs = ""))
+    ov <- calculateOverlap(parquetGeomStore() |> storeWrite(polys), pts)
+    expect_s4_class(ov, "overlapPointDisk")
+
+    out <- remapCellIDs(giottoPolygon(), ov, prefix = "a")
+    expect_setequal(out@spat_ids, c("a::p1", "a::p2"))
+    got <- dplyr::collect(storeRead(out@data, output = "query"))
+    expect_true(all(startsWith(got[[ov@poly_id_col]], "a::")))
+    expect_setequal(ov@spat_ids, c("p1", "p2"))
+    # aggregating it would join prefixed IDs to the local ones on disk
+    expect_error(overlapToMatrix(out), "read through a giottoMulti")
+})
+
+test_that("a multi reads disk-backed polygons narrowed and namespaced", {
+    # initialized, so each child registers its cells and the multi has a
+    # spat_unit to narrow
+    mk <- function() {
+        suppressWarnings(GiottoClass::setPolygonInfo(GiottoClass::giotto(),
+            .remap_backed_poly(), name = "cell", centroids_to_spatlocs = TRUE,
+            verbose = FALSE))
+    }
+    mg <- suppressWarnings(GiottoClass::createGiottoMulti(list(a = mk(),
+        b = mk())))
+    mg <- suppressMessages(GiottoClass::subset(mg,
+        cells = c("a::c1", "a::c2", "b::c3")))
+    gps <- GiottoClass::getPolygonInfo(mg, return_giottoPolygon = TRUE)
+    expect_setequal(spatIDs(gps$a, use_cache = FALSE), c("a::c1", "a::c2"))
+    expect_setequal(spatIDs(gps$b, use_cache = FALSE), "b::c3")
+    # the default output is the store itself
+    sv <- GiottoClass::getPolygonInfo(mg)
+    expect_s4_class(sv$a, "parquetGeomBase")
+    expect_setequal(spatIDs(sv$a), c("a::c1", "a::c2"))
+})

@@ -216,13 +216,12 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 # Centroids for the crop steps, in the predicate frame. Only the fetch is
 # local -- a backed `@coordinates` must be read first -- and the predicate is
 # GiottoClass's `spatRelate()`, so both backends answer the same question.
-# On a multi, cell_IDs are prefixed `<sample>::` to match the joint
+# On a multi, the getter already returns `<sample>::` cell_IDs, the joint
 # vocabulary.
 #
 #' @keywords internal
 #' @noRd
 .projected_points <- function(gobject, space, spat_unit = NULL) {
-    cell_ID <- NULL # NSE
     sl <- tryCatch(GiottoClass::getSpatialLocations(gobject,
         output = "spatLocsObj", spat_unit = spat_unit),
         error = function(e) NULL)
@@ -252,12 +251,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         child <- sl[[nm]]
         if (!inherits(child, "spatLocsObj")) return(NULL)
         # `[` owns the sample-resolution rule
-        child <- .materialize(.apply_space_to_subobj(child,
-            space[nm]))
-        dt <- data.table::copy(child[])
-        dt[, cell_ID := paste(nm, cell_ID, sep = "::")]
-        child[] <- dt
-        child
+        .materialize(.apply_space_to_subobj(child, space[nm]))
     })
     parts <- Filter(Negate(is.null), parts)
     if (length(parts) == 0L) return(NULL)
@@ -286,10 +280,11 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     parts <- lapply(names(gobject@objects), function(nm) {
         gp <- one(gobject@objects[[nm]], nm)
         if (is.null(gp)) return(NULL)
-        sv <- gp@spatVector
-        sv$poly_ID <- paste(nm, terra::values(sv)$poly_ID, sep = "::")
-        gp@spatVector <- sv
-        gp@unique_ID_cache <- terra::values(sv)$poly_ID
+        # only the geometry is read for a crop; a backed one is prefixed
+        # lazily, as it is read
+        gp@spatVector <- GiottoClass::remapCellIDs(gp, gp@spatVector,
+            prefix = nm)
+        gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
         gp
     })
     parts <- Filter(Negate(is.null), parts)
@@ -427,18 +422,46 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @export
 setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
     function(coordinator, gobject, view, spat_unit = NULL, feat_type = NULL,
-             ...) {
-        if (is.null(view) || length(view@steps) == 0L) return(NULL)
-        q <- .surviving_ids_query(view, gobject, spat_unit = spat_unit,
-            feat_type = feat_type)
+             bound = NULL, from = NULL, sample = NULL, ...) {
+        cell_ID <- NULL  # NSE
+        # One child's share of a multi's set, derived in arrow so it never
+        # passes through R strings: its `sample::` IDs, prefix stripped, since
+        # the child's stored IDs are local.
+        if (!is.null(from)) {
+            src <- from$arrow %||% arrow::arrow_table(cell_ID = from$vector)
+            prefix <- GiottoClass::remapCellIDs("", prefix = sample)
+            q <- src |>
+                dplyr::filter(startsWith(cell_ID, !!prefix)) |>
+                dplyr::mutate(cell_ID = substr(cell_ID,
+                    !!(nchar(prefix) + 1L), 1000000L))
+            return(.keep_of_query(q))
+        }
+        q <- if (!is.null(view) && length(view@steps) > 0L) {
+            .surviving_ids_query(view, gobject, spat_unit = spat_unit,
+                feat_type = feat_type)
+        }
+        if (!is.null(bound)) {
+            b <- arrow::arrow_table(cell_ID = as.character(bound))
+            q <- if (is.null(q)) b else dplyr::semi_join(q, b, by = "cell_ID")
+        }
         if (is.null(q)) return(NULL)
-        keep <- structure(list2env(list(arrow = q), parent = emptyenv()),
-            class = "viewKeep")
-        delayedAssign("vector", dplyr::collect(q)$cell_ID,
-            assign.env = keep)
-        keep
+        # A multi's set is read once per child and per backed slot: run the
+        # plan once, into an in-memory arrow Table, rather than on every read.
+        if (inherits(gobject, "giottoMulti")) q <- arrow::as_arrow_table(q)
+        .keep_of_query(q)
     }
 )
+
+# A `viewKeep` whose arrow form is `q` and whose vector is read from it only
+# when an in-memory leaf asks.
+#' @keywords internal
+#' @noRd
+.keep_of_query <- function(q) {
+    keep <- structure(list2env(list(arrow = q), parent = emptyenv()),
+        class = "viewKeep")
+    delayedAssign("vector", dplyr::collect(q)$cell_ID, assign.env = keep)
+    keep
+}
 
 
 # Apply a space's transform steps to a subobject. A backed polygon / points
