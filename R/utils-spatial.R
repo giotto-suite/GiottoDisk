@@ -355,6 +355,15 @@
     ext(affine(terra::as.polygons(e), aff))
 }
 
+# xy (n x 2) through an affine2d, pre-multiply convention as affine2d stores it
+.affine_xy <- function(xy, aff) {
+    m <- aff@affine
+    xy <- xy %*% t(m[seq(2L), seq(2L)])
+    xy[, 1L] <- xy[, 1L] + m[1L, 3L]
+    xy[, 2L] <- xy[, 2L] + m[2L, 3L]
+    xy
+}
+
 # Apply @post_ops to a materialized result in order.
 # Supported types: "transform" (affine2d), "geom_filter" (future exact polygon mask).
 # Unknown op types are silently skipped.
@@ -371,17 +380,17 @@
                 },
                 "tibble" = {
                     if (all(c("x_index", "y_index") %in% names(result))) {
-                        # pre-multiply convention, as affine2d stores it
-                        m <- aff@affine          # 3x3 homogeneous
-                        A <- m[seq(2L), seq(2L)] # 2x2 linear
-                        t_vec <- m[seq(2L), 3L]  # translation
-                        xy <- as.matrix(result[, c("x_index", "y_index")])
-                        xy_new <- xy %*% t(A)
-                        xy_new[, 1L] <- xy_new[, 1L] + t_vec[1L]
-                        xy_new[, 2L] <- xy_new[, 2L] + t_vec[2L]
-                        result$x_index <- xy_new[, 1L]
-                        result$y_index <- xy_new[, 2L]
+                        xy <- .affine_xy(
+                            as.matrix(result[, c("x_index", "y_index")]), aff)
+                        result$x_index <- xy[, 1L]
+                        result$y_index <- xy[, 2L]
                     }
+                    result
+                },
+                "vertex_dt" = {
+                    xy <- .affine_xy(cbind(result$x, result$y), aff)
+                    result$x <- xy[, 1L]
+                    result$y <- xy[, 2L]
                     result
                 }
             )
