@@ -38,8 +38,8 @@ Finds the graphs described in \code{uns}: scanpy's \code{neighbors}, squidpy's
 \code{distances_key}. Each is streamed with \code{\link[=h5adEdgeInput]{h5adEdgeInput()}} into a
 \link[=parquetEdgeStore-class]{parquetEdgeStore} of \code{gsource}.
 
-With distances, the graph is the directed kNN they describe, weighted by
-the connectivity of each pair (0 where the connectivities omit it), with
+With distances, the graph is the directed kNN they describe, weighted as
+Giotto weights its own networks (see \link[=h5adEdgeInput-class]{h5adEdgeInput}), with
 self-loops dropped. With connectivities alone it is undirected. scanpy's
 \code{neighbors} is named \verb{kNN.<rep>} (\verb{<rep>} from \code{params/use_rep}, default
 \code{pca}). A key containing "spatial" gives a spatial network, named as

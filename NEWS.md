@@ -150,8 +150,10 @@
   `h5adSpatLocs()` and `h5adDimReds()` return the obs, var, spatial and
   dimension-reduction subobjects; `h5adNetworks()` streams the graphs named in
   `uns` (scanpy `neighbors`, squidpy `spatial_neighbors`) into
-  `parquetEdgeStore`s via `h5adEdgeInput()`. A kNN keeps the distances as
-  `distance` and the connectivities as `weight`. Needs hdf5r (Suggests).
+  `parquetEdgeStore`s via `h5adEdgeInput()`. A graph with distances is
+  weighted as Giotto weights its own networks, `1 / (1 + distance)` for kNN
+  and `1 / distance` for spatial; the file's connectivities are kept as a
+  separate `connectivity` column. Needs hdf5r (Suggests).
   `importH5adDisk()` wires these into a reader whose `create_gobject()`
   attaches them all.
 - `importVisiumDisk()` reads standard Visium Space Ranger `outs` directories
