@@ -151,6 +151,8 @@ setMethod(
                 part_col = part_col,
                 flip_vertical = flip_vertical,
                 fovs = fovs_ %none% NULL,
+                micron = obj@micron,
+                px2um = obj@px2um,
                 keep_ids = keep_ids,
                 expr_ids = expr_ids,
                 output = output,
@@ -160,8 +162,7 @@ setMethod(
         }
         obj@calls$load_polys <- poly_fun
 
-        # transcripts (disk override); `col_classes`, `micron` and `px2um`
-        # have no disk counterpart, as for the polygons
+        # transcripts (disk override); `col_classes` has no disk counterpart
         tx_fun <- function(
             path = .tx_path,
             feat_type = c("rna", "negprobes"),
@@ -177,6 +178,8 @@ setMethod(
                 gsource = gsrc,
                 version = obj@version,
                 fovs = fovs_ %none% NULL,
+                micron = obj@micron,
+                px2um = obj@px2um,
                 feat_type = feat_type,
                 split_keyword = split_keyword,
                 dropcols = dropcols,
@@ -848,6 +851,8 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     fovs = NULL,
     keep_ids = NULL,
     expr_ids = keep_ids,
+    micron = FALSE,
+    px2um = 0.12028,
     output = c("giottoPolygon", "store"),
     read_fun = NULL,
     verbose = NULL,
@@ -956,6 +961,10 @@ importCosMxDisk <- function(cosmx_dir = NULL,
         verbose = verbose,
         ...
     )
+    if (isTRUE(micron)) {
+        poly_store <- rescale(poly_store, fx = px2um, fy = px2um,
+                              x0 = 0, y0 = 0)
+    }
 
     if (output == "store") return(poly_store)
 
@@ -1026,6 +1035,8 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     split_keyword = list("^Negative", "^SystemControl"),
     dropcols = c(),
     cores = GiottoUtils::determine_cores(),
+    micron = FALSE,
+    px2um = 0.12028,
     output = c("giottoPoints", "store"),
     verbose = NULL,
     ...
@@ -1056,6 +1067,9 @@ importCosMxDisk <- function(cosmx_dir = NULL,
         verbose = verbose,
         ...
     )
+    if (isTRUE(micron)) {
+        tx_store <- rescale(tx_store, fx = px2um, fy = px2um, x0 = 0, y0 = 0)
+    }
 
     .tx_points_out(tx_store, output, feat_type, split_keyword)
 }

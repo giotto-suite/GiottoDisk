@@ -152,6 +152,15 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- `importCosMxDisk(micron = TRUE)` and `createGiottoCosMxObject(micron = TRUE,
+  backend =)` scale the polygons, cell centers and transcripts to microns
+  (`px2um`, 0.12028 by default), as the images already were. `micron` and
+  `px2um` were ignored, so a CosMx object stayed in pixels with its images in
+  microns.
+- `storeRead(output = "vertex_dt")` and `as.data.table(geom = "XY")` apply a
+  pending transform. They returned `NULL` for a geometry store after
+  `rescale()`, `spatShift()`, `flip()` or `affine()`, so polygon plots of a
+  transformed disk object stopped.
 - duckdb and sedona reads of a store filtered by a long ID list are fast
   again. Above 100 IDs the list is registered with the engine instead of
   written into the query, which made every read of the atera polygons,
