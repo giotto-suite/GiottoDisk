@@ -198,6 +198,10 @@
   including cells with no row in the RNA metadata (their metadata NA). They
   now keep the RNA metadata's cells and drop the other polygons with a
   warning, as with protein.
+- With protein and the RNA read only as transcripts, the object's default
+  feat_type was the protein, so calls without `feat_type` looked for genes
+  among the proteins. The transcripts are now set before the expression, as
+  in the in-memory reader, and RNA stays the default.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

@@ -358,23 +358,8 @@ setMethod(
                 }
             }
 
-            # GiottoClass does not check the cells of later expression sets
-            for (ex in c(exlist, plist)) {
-                if (!is.null(keep)) {
-                    ids <- colnames(ex[])
-                    if (!identical(ids, keep)) {
-                        ex[] <- ex[][, match(keep, ids)]
-                    }
-                    if (!identical(colnames(ex[]), keep)) {
-                        stop("[CosMxDiskReader] internal: cells of feat_type '",
-                             ex@feat_type, "' could not be matched to the ",
-                             "selected cells.", call. = FALSE)
-                    }
-                }
-                g <- GiottoClass::setGiotto(g, ex, verbose = FALSE)
-            }
-
-            # transcripts (disk): off by default, the largest object here
+            # transcripts before the expression, as in the in-memory reader:
+            # the first feat_type set becomes the object's default
             if (isTRUE(load_transcripts)) {
                 if (is.null(transcript_path) ||
                     !file.exists(transcript_path)) {
@@ -389,6 +374,22 @@ setMethod(
                     verbose = verbose
                 )
                 g <- GiottoClass::setGiotto(g, tx_list, verbose = FALSE)
+            }
+
+            # GiottoClass does not check the cells of later expression sets
+            for (ex in c(exlist, plist)) {
+                if (!is.null(keep)) {
+                    ids <- colnames(ex[])
+                    if (!identical(ids, keep)) {
+                        ex[] <- ex[][, match(keep, ids)]
+                    }
+                    if (!identical(colnames(ex[]), keep)) {
+                        stop("[CosMxDiskReader] internal: cells of feat_type '",
+                             ex@feat_type, "' could not be matched to the ",
+                             "selected cells.", call. = FALSE)
+                    }
+                }
+                g <- GiottoClass::setGiotto(g, ex, verbose = FALSE)
             }
 
             # cellmeta, read from the vendor CSV rather than through the

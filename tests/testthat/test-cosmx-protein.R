@@ -361,6 +361,19 @@ test_that("RNA loaded only as transcripts keeps the RNA cell metadata", {
     expect_identical(pm$fov, rm$fov[match(pm$cell_ID, rm$cell_ID)])
 })
 
+test_that("RNA stays the default feat_type when read only as transcripts", {
+    .cosmx_p_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    pd <- .mk_cosmx_protein_dir(d)
+    .mk_cosmx_tx(d, n_blank = 10L)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    for (as_tx in c(FALSE, TRUE)) {
+        g <- .cosmx_mo_obj(d, pd, load_expression = !as_tx,
+                           load_transcripts = as_tx)$value
+        expect_identical(GiottoClass::activeFeatType(g), "rna")
+    }
+})
+
 test_that("the in-memory and disk readers build the same multiomic object", {
     .cosmx_p_skip()
     skip_if_not("protein_dir" %in% names(formals(Giotto::importCosMx)))
