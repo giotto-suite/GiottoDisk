@@ -51,12 +51,12 @@ setMethod("reduceData",
         iter <- 0L
         while (iter < p$maxit) {
             iter <- iter + 1L
-            acc <- .nmf_stream_pass(windows, f, feat_ids, cell_ids)
+            acc <- .pe_nmf_pass(windows, f, feat_ids, cell_ids)
             step <- Giotto::nmf_als_step(f, acc$CtC, acc$XC)
             f <- step$F
             if (step$change < p$tol) break
         }
-        ct <- .nmf_stream_coords(windows, f, feat_ids, cell_ids)
+        ct <- .pe_nmf_coords(windows, f, feat_ids, cell_ids)
         Giotto::nmf_als_result(f, ct, feat_ids, cell_ids, p$scale, iter,
             step$change)
     }
@@ -64,7 +64,7 @@ setMethod("reduceData",
 
 # One window of the store as features x cells, with the positions of its
 # rows and columns in the whole store (a window drops empty rows/columns).
-.nmf_read_window <- function(d, feat_ids, cell_ids) {
+.pe_nmf_read_window <- function(d, feat_ids, cell_ids) {
     m <- storeRead(.pe_window_store(d), output = "dgcmatrix",
         max_rows = Inf, max_cols = Inf)
     if (!length(m@x)) return(NULL)
@@ -74,11 +74,11 @@ setMethod("reduceData",
 }
 
 # One ALS pass: summed C C' and X C' over all windows, in parallel bands.
-.nmf_stream_pass <- function(windows, f, feat_ids, cell_ids) {
+.pe_nmf_pass <- function(windows, f, feat_ids, cell_ids) {
     g <- crossprod(f)
     k <- ncol(f)
     parts <- .pe_band_lapply(windows, function(d) {
-        w <- .nmf_read_window(d, feat_ids, cell_ids)
+        w <- .pe_nmf_read_window(d, feat_ids, cell_ids)
         if (is.null(w)) return(NULL)
         res <- Giotto::nmf_als_pass(f[w$rows, , drop = FALSE], w$m, G = g)
         list(CtC = res$CtC, XC = res$XC, rows = w$rows)
@@ -95,10 +95,10 @@ setMethod("reduceData",
 
 # The last pass: every cell's coefficients given the final loadings, cells x k
 # (cells with no counts stay 0).
-.nmf_stream_coords <- function(windows, f, feat_ids, cell_ids) {
+.pe_nmf_coords <- function(windows, f, feat_ids, cell_ids) {
     g <- crossprod(f)
     parts <- .pe_band_lapply(windows, function(d) {
-        w <- .nmf_read_window(d, feat_ids, cell_ids)
+        w <- .pe_nmf_read_window(d, feat_ids, cell_ids)
         if (is.null(w)) return(NULL)
         res <- Giotto::nmf_als_pass(f[w$rows, , drop = FALSE], w$m, G = g)
         list(C = res$C, cols = w$cols)

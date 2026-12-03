@@ -57,3 +57,16 @@ test_that("auto uses the streaming engine on a store; features narrow", {
     .nmf_same(sub, reduceData(s$m[feats, ], Giotto::nmfParam("als", k = 2,
         seed = 1L)))
 })
+
+test_that("a union store (cells split over two stores) gives the same result", {
+    skip_if_not_installed("Giotto")
+    s <- .nmf_store_fixture()
+    m <- s$m
+    st1 <- storeWrite(parquetExprStore(path = withr::local_tempfile(
+        fileext = ".parquet")), m[, 1:100])
+    st2 <- storeWrite(parquetExprStore(path = withr::local_tempfile(
+        fileext = ".parquet")), m[, 101:240])
+    u <- unionParquetExprStore(list(st1, st2))
+    p <- Giotto::nmfParam("als", k = 3, seed = 1L)
+    .nmf_same(reduceData(u, p), reduceData(m, p))
+})
