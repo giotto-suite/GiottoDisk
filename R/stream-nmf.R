@@ -6,7 +6,9 @@ NULL
 # (features x cells) for Giotto's nmfParam family:
 #
 #   reduceData(parquetExprBase, alsNmfParam)  -> list(coords, loadings, d, ...)
-#   reduceData(parquetExprBase, autoNmfParam) -> resolves to alsNmfParam
+#   reduceData(parquetExprBase, autoNmfParam)   -> rcppml if the store fits
+#                                                  the memory budget, else als
+#   reduceData(parquetExprBase, rcppmlNmfParam) -> reads the store, RcppML
 #
 # Alternating least squares, one pass over cell windows per iteration. With
 # feature loadings F (features x k), each window X_w gets its coefficients
@@ -20,17 +22,53 @@ NULL
 # factorization; only the order of the floating-point sums differs.
 
 #' @rdname reduceData
-#' @importClassesFrom Giotto nmfParam alsNmfParam autoNmfParam
+#' @importClassesFrom Giotto nmfParam alsNmfParam autoNmfParam rcppmlNmfParam
 #' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "autoNmfParam"),
     function(x, param, ...) {
+        method <- if (.pe_nmf_fits_memory(x, param$k)) "rcppml" else "als"
         knobs <- as.list(param@param)
         knobs$method <- NULL
-        reduceData(x, do.call(Giotto::nmfParam, c(list(method = "als"),
-            knobs)), ...)
+        knobs$dry_run <- NULL
+        resolved <- do.call(Giotto::nmfParam, c(list(method = method), knobs))
+        if (isTRUE(param$dry_run)) return(resolved)
+        # within the budget, so read without the explicit-read warning
+        if (method == "rcppml") {
+            x <- storeRead(x, output = "dgcmatrix", max_rows = Inf,
+                max_cols = Inf)
+        }
+        reduceData(x, resolved, ...)
     }
 )
+
+#' @rdname reduceData
+#' @export
+setMethod("reduceData",
+    signature(x = "parquetExprBase", param = "rcppmlNmfParam"),
+    function(x, param, ...) {
+        reduceData(methods::as(x, "dgCMatrix"), param, ...)
+    }
+)
+
+# Whether RcppML on the store read into memory fits the memory budget
+# (`giottodisk.chunk_ram_frac` of free RAM). The read into a dgCMatrix peaks
+# at about 80 bytes per stored value, above what RcppML then holds (the
+# matrix, a transposed copy, the factors); the factors are added for wide k.
+# Unknown free RAM or density: stream.
+.pe_nmf_fits_memory <- function(x, k, bytes_per_nz = 80) {
+    nnz <- .pe_view_nnz(x)
+    free <- tryCatch(.sc_free_ram(), error = function(e) NA_real_)
+    if (!isTRUE(is.finite(nnz)) || !isTRUE(is.finite(free))) return(FALSE)
+    factors <- (as.numeric(x@n_cells) + as.numeric(x@n_genes)) * k * 8
+    nnz * bytes_per_nz + factors <= .ram_frac() * free
+}
+
+# Stored values in the current view, from the cached density (NA unknown).
+.pe_view_nnz <- function(x) {
+    dens <- tryCatch(.pe_view_density(x), error = function(e) NA_real_)
+    dens * as.numeric(x@n_cells) * as.numeric(x@n_genes)
+}
 
 #' @rdname reduceData
 #' @export
@@ -69,9 +107,8 @@ setMethod("reduceData",
 .pe_nmf_workers <- function(x, min_nnz = 2.5e6) {
     workers <- .par_workers()
     if (workers <= 1L) return(1L)
-    dens <- tryCatch(.pe_view_density(x), error = function(e) NA_real_)
-    if (!isTRUE(is.finite(dens))) return(workers)
-    nnz <- dens * as.numeric(x@n_cells) * as.numeric(x@n_genes)
+    nnz <- .pe_view_nnz(x)
+    if (!isTRUE(is.finite(nnz))) return(workers)
     as.integer(max(1L, min(workers, floor(nnz / min_nnz))))
 }
 

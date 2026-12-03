@@ -121,11 +121,12 @@
   any of the object's stores into the project, and names them if so.
 ## new
 - NMF streams over disk-backed expression: `reduceData(<store>,
-  nmfParam("als"))`, and `nmfParam("auto")` on a store, run Giotto's
-  alternating least squares one pass over cell windows per iteration
-  (parallel bands with `giottodisk.par_workers`), so memory stays at one
-  window plus the small factor matrices. `runNMF()` on a disk-backed object
-  uses it by default. Needs Giotto 4.3.10.
+  nmfParam("als"))` runs Giotto's alternating least squares one pass over
+  cell windows per iteration (parallel bands with `giottodisk.par_workers`),
+  so memory stays at one window plus the small factor matrices.
+  `nmfParam("auto")` on a store reads it and runs RcppML when that fits the
+  memory budget (`giottodisk.chunk_ram_frac`), and streams otherwise;
+  `runNMF()` on a disk-backed object uses it by default. Needs Giotto 4.3.10.
 - The Stereo-seq disk reader's `create_gobject()` takes `load_transcripts`, and
   the reader has `$load_transcripts()`: the bin1 spots of the bin GEF as a
   tiled points store of feature type `"rna"`, one point per spot and gene at

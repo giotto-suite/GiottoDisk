@@ -53,12 +53,30 @@ test_that("workers scale with the stored values", {
     expect_identical(.pe_nmf_workers(s$store, min_nnz = 1), 4L)
 })
 
-test_that("auto uses the streaming engine on a store; features narrow", {
+test_that("auto reads a store that fits the budget, and streams otherwise", {
+    skip_if_not_installed("Giotto")
+    skip_if_not_installed("RcppML")
+    s <- .nmf_store_fixture()
+    auto <- Giotto::nmfParam("auto", k = 3, seed = 1L)
+    dry <- Giotto::nmfParam("auto", k = 3, seed = 1L, dry_run = TRUE)
+    expect_s4_class(reduceData(s$store, dry), "rcppmlNmfParam")
+    rcpp <- reduceData(s$m, Giotto::nmfParam("rcppml", k = 3, seed = 1L))
+    expect_equal(reduceData(s$store, auto)$coords, rcpp$coords)
+    # explicit rcppml on a store reads it
+    expect_equal(reduceData(s$store, Giotto::nmfParam("rcppml", k = 3,
+        seed = 1L))$coords, rcpp$coords)
+    # too little free RAM: stream
+    local_mocked_bindings(.sc_free_ram = function() 1)
+    resolved <- reduceData(s$store, dry)
+    expect_s4_class(resolved, "alsNmfParam")
+    expect_identical(resolved$k, 3L)
+    .nmf_same(reduceData(s$store, auto),
+        reduceData(s$m, Giotto::nmfParam("als", k = 3, seed = 1L)))
+})
+
+test_that("features narrow the streamed store", {
     skip_if_not_installed("Giotto")
     s <- .nmf_store_fixture()
-    auto <- reduceData(s$store, Giotto::nmfParam("auto", k = 3, seed = 1L))
-    als <- reduceData(s$m, Giotto::nmfParam("als", k = 3, seed = 1L))
-    .nmf_same(auto, als)
     feats <- paste0("g", 1:15)
     sub <- reduceData(s$store[feats, ], Giotto::nmfParam("als", k = 2,
         seed = 1L))
