@@ -40,8 +40,17 @@ test_that("the result does not depend on windows or workers", {
     withr::local_options(giottodisk.chunk_size = 37L)
     .nmf_same(reduceData(s$store, p), ref)
     skip_on_os("windows")
-    withr::local_options(giottodisk.par_workers = 2L)
+    # a store this small gets one worker; force two to test the bands
+    local_mocked_bindings(.pe_nmf_workers = function(x) 2L)
     .nmf_same(reduceData(s$store, p), ref)
+})
+
+test_that("workers scale with the stored values", {
+    s <- .nmf_store_fixture()
+    withr::local_options(giottodisk.par_workers = 4L)
+    expect_identical(.pe_nmf_workers(s$store), 1L)
+    expect_identical(.pe_nmf_workers(s$store, min_nnz = 1000), 2L)
+    expect_identical(.pe_nmf_workers(s$store, min_nnz = 1), 4L)
 })
 
 test_that("auto uses the streaming engine on a store; features narrow", {

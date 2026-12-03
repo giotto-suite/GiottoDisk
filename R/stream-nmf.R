@@ -43,24 +43,37 @@ setMethod("reduceData",
         k <- min(p$k, length(feat_ids), length(cell_ids))
         # windows fit the memory budget, and there are at least as many as
         # workers, so parallel bands have something to share
+        workers <- .pe_nmf_workers(x)
         cells <- min(.pe_window_cells(x, bytes_per_nz = 150, k = k),
-            ceiling(length(cell_ids) / .par_workers()))
+            ceiling(length(cell_ids) / workers))
         windows <- .pe_windows(x, max(1L, as.integer(cells)))
         f <- Giotto::nmf_als_init(length(feat_ids), k, p$seed)
         step <- list(change = Inf)
         iter <- 0L
         while (iter < p$maxit) {
             iter <- iter + 1L
-            acc <- .pe_nmf_pass(windows, f, feat_ids, cell_ids)
+            acc <- .pe_nmf_pass(windows, f, feat_ids, cell_ids, workers)
             step <- Giotto::nmf_als_step(f, acc$CtC, acc$XC)
             f <- step$F
             if (step$change < p$tol) break
         }
-        ct <- .pe_nmf_coords(windows, f, feat_ids, cell_ids)
+        ct <- .pe_nmf_coords(windows, f, feat_ids, cell_ids, workers)
         Giotto::nmf_als_result(f, ct, feat_ids, cell_ids, p$scale, iter,
             step$change)
     }
 )
+
+# Workers for the passes: forking costs about the same every iteration, so a
+# worker needs enough stored values to win it back (a few million, measured
+# on 500-gene stores of 50k and 200k cells).
+.pe_nmf_workers <- function(x, min_nnz = 2.5e6) {
+    workers <- .par_workers()
+    if (workers <= 1L) return(1L)
+    dens <- tryCatch(.pe_view_density(x), error = function(e) NA_real_)
+    if (!isTRUE(is.finite(dens))) return(workers)
+    nnz <- dens * as.numeric(x@n_cells) * as.numeric(x@n_genes)
+    as.integer(max(1L, min(workers, floor(nnz / min_nnz))))
+}
 
 # One window of the store as features x cells, with the positions of its
 # rows and columns in the whole store (a window drops empty rows/columns).
@@ -74,7 +87,7 @@ setMethod("reduceData",
 }
 
 # One ALS pass: summed C C' and X C' over all windows, in parallel bands.
-.pe_nmf_pass <- function(windows, f, feat_ids, cell_ids) {
+.pe_nmf_pass <- function(windows, f, feat_ids, cell_ids, workers = 1L) {
     g <- crossprod(f)
     k <- ncol(f)
     parts <- .pe_band_lapply(windows, function(d) {
@@ -82,7 +95,7 @@ setMethod("reduceData",
         if (is.null(w)) return(NULL)
         res <- Giotto::nmf_als_pass(f[w$rows, , drop = FALSE], w$m, G = g)
         list(CtC = res$CtC, XC = res$XC, rows = w$rows)
-    })
+    }, n_workers = workers)
     ctc <- matrix(0, k, k)
     xc <- matrix(0, length(feat_ids), k)
     for (pt in parts) {
@@ -95,14 +108,15 @@ setMethod("reduceData",
 
 # The last pass: every cell's coefficients given the final loadings, cells x k
 # (cells with no counts stay 0).
-.pe_nmf_coords <- function(windows, f, feat_ids, cell_ids) {
+.pe_nmf_coords <- function(windows, f, feat_ids, cell_ids,
+    workers = 1L) {
     g <- crossprod(f)
     parts <- .pe_band_lapply(windows, function(d) {
         w <- .pe_nmf_read_window(d, feat_ids, cell_ids)
         if (is.null(w)) return(NULL)
         res <- Giotto::nmf_als_pass(f[w$rows, , drop = FALSE], w$m, G = g)
         list(C = res$C, cols = w$cols)
-    })
+    }, n_workers = workers)
     ct <- matrix(0, length(cell_ids), ncol(f))
     for (pt in parts) {
         if (is.null(pt)) next
