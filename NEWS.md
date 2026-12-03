@@ -121,9 +121,9 @@
   any of the object's stores into the project, and names them if so.
 ## new
 - NMF streams over disk-backed expression: `reduceData(<store>,
-  nmfParam("als"))` runs Giotto's alternating least squares one pass over
-  cell windows per iteration (parallel bands with `giottodisk.par_workers`),
-  so memory stays at one window plus the small factor matrices.
+  nmfParam("als"))` runs Giotto's alternating least squares (RcppML's
+  solvers) one pass over cell windows per iteration, so memory stays at one
+  window plus the small factor matrices.
   `nmfParam("auto")` on a store reads it and runs RcppML when that fits the
   memory budget (`giottodisk.chunk_ram_frac`), and streams otherwise;
   `runNMF()` on a disk-backed object uses it by default. Needs Giotto 4.3.10.
