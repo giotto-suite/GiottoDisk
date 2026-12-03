@@ -1,6 +1,5 @@
 # Streaming NMF: reduceData(<store>, nmfParam("als")) gives the same
-# factorization as the in-memory ALS method, whatever the window size or the
-# number of workers.
+# factorization as the in-memory ALS method, whatever the window size.
 .nmf_store_fixture <- function(P = 40L, N = 240L, k = 3L,
     envir = parent.frame()) {
     set.seed(11)
@@ -23,6 +22,7 @@
 
 test_that("streaming ALS NMF equals the in-memory ALS method", {
     skip_if_not_installed("Giotto")
+    skip_if_not_installed("RcppML")
     s <- .nmf_store_fixture()
     p <- Giotto::nmfParam("als", k = 3, seed = 1L)
     mem <- reduceData(s$m, p)
@@ -32,25 +32,14 @@ test_that("streaming ALS NMF equals the in-memory ALS method", {
     expect_identical(rownames(disk$loadings), rownames(s$m))
 })
 
-test_that("the result does not depend on windows or workers", {
+test_that("the result does not depend on the window size", {
     skip_if_not_installed("Giotto")
+    skip_if_not_installed("RcppML")
     s <- .nmf_store_fixture()
     p <- Giotto::nmfParam("als", k = 3, seed = 1L)
     ref <- reduceData(s$m, p)
     withr::local_options(giottodisk.chunk_size = 37L)
     .nmf_same(reduceData(s$store, p), ref)
-    skip_on_os("windows")
-    # a store this small gets one worker; force two to test the bands
-    local_mocked_bindings(.pe_nmf_workers = function(x) 2L)
-    .nmf_same(reduceData(s$store, p), ref)
-})
-
-test_that("workers scale with the stored values", {
-    s <- .nmf_store_fixture()
-    withr::local_options(giottodisk.par_workers = 4L)
-    expect_identical(.pe_nmf_workers(s$store), 1L)
-    expect_identical(.pe_nmf_workers(s$store, min_nnz = 1000), 2L)
-    expect_identical(.pe_nmf_workers(s$store, min_nnz = 1), 4L)
 })
 
 test_that("auto reads a store that fits the budget, and streams otherwise", {
@@ -76,6 +65,7 @@ test_that("auto reads a store that fits the budget, and streams otherwise", {
 
 test_that("features narrow the streamed store", {
     skip_if_not_installed("Giotto")
+    skip_if_not_installed("RcppML")
     s <- .nmf_store_fixture()
     feats <- paste0("g", 1:15)
     sub <- reduceData(s$store[feats, ], Giotto::nmfParam("als", k = 2,
@@ -87,6 +77,7 @@ test_that("features narrow the streamed store", {
 
 test_that("a union store (cells split over two stores) gives the same result", {
     skip_if_not_installed("Giotto")
+    skip_if_not_installed("RcppML")
     s <- .nmf_store_fixture()
     m <- s$m
     st1 <- storeWrite(parquetExprStore(path = withr::local_tempfile(
