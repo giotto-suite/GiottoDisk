@@ -41,8 +41,11 @@ setMethod("reduceData",
         feat_ids <- x@feat_ids
         cell_ids <- x@cell_ids
         k <- min(p$k, length(feat_ids), length(cell_ids))
-        windows <- .pe_windows(x, .pe_window_cells(x, bytes_per_nz = 150,
-            k = k))
+        # windows fit the memory budget, and there are at least as many as
+        # workers, so parallel bands have something to share
+        cells <- min(.pe_window_cells(x, bytes_per_nz = 150, k = k),
+            ceiling(length(cell_ids) / .par_workers()))
+        windows <- .pe_windows(x, max(1L, as.integer(cells)))
         f <- Giotto::nmf_als_init(length(feat_ids), k, p$seed)
         step <- list(change = Inf)
         iter <- 0L
