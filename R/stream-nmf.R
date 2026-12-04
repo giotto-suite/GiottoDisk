@@ -76,7 +76,7 @@ setMethod("reduceData",
         feat_ids <- x@feat_ids
         cell_ids <- x@cell_ids
         k <- min(p$k, length(feat_ids), length(cell_ids))
-        windows <- .pe_windows(x, .pe_window_cells(x, bytes_per_nz = 150,
+        windows <- .pe_windows(x, .pe_window_cells(x, bytes_per_nz = 220,
             k = k))
         f <- Giotto::nmf_als_init(length(feat_ids), k, p$seed)
         step <- list(change = Inf)
