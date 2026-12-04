@@ -391,9 +391,12 @@ setMethod("storeRead", signature("h5adInput"), function(store, ...) {
 #' @description
 #' Wraps cell x cell graphs under `obsp/` of an `.h5ad` file for streaming
 #' into a [parquetEdgeStore-class]. With a distances matrix, its sparsity
-#' pattern is the edge set (a directed kNN) and the connectivity at the same
-#' cell pair is the weight. With connectivities alone, the upper triangle is
-#' the edge set of an undirected graph.
+#' pattern is the edge set (a directed kNN) and the weight follows Giotto's
+#' rule for the network type: `1 / (1 + distance)` for kNN and sNN,
+#' `1 / distance` for spatial. Connectivities given as well are kept as a
+#' `connectivity` column (0 where they omit a kNN pair). With connectivities
+#' alone, the upper triangle is the edge set of an undirected graph and the
+#' stored value is the weight.
 #' @family store types
 NULL
 
@@ -444,7 +447,7 @@ h5adEdgeInput <- function(h5ad_path,
             other    = if (directed) connectivities_key else NULL,
             directed = directed,
             batch_records = batch_records),
-        weight_col   = if (!is.null(connectivities_key)) "weight",
+        weight_col   = "weight",
         distance_col = if (directed) "distance"
     )
 }
@@ -456,8 +459,9 @@ h5adEdgeInput <- function(h5ad_path,
 # and its column indices are already the dense 1-based ids and no match() is
 # needed. Ranges ascend, so the edge parts are globally sorted by
 # (from_id, to_id). Self-loops are dropped: some writers keep each cell as its
-# own first neighbour at distance 0. A kNN pair missing from connectivities
-# (UMAP's fuzzy graph can prune it) gets weight 0, its sparse value.
+# own first neighbour at distance 0. With distances, the weight is Giotto's,
+# not the file's connectivities, so an imported network clusters as one
+# Giotto built; the connectivities stay available as their own column.
 
 #' @rdname storeWrite
 setMethod("storeWrite",
@@ -465,7 +469,7 @@ setMethod("storeWrite",
     function(store, data, type = c("kNN", "sNN", "spatial"),
              directed = data@params$directed, ...) {
         type <- match.arg(type)
-        from_id <- to_id <- weight <- NULL  # NSE bindings
+        from_id <- to_id <- weight <- distance <- connectivity <- NULL  # NSE
         p <- data@params
 
         h5 <- .h5ad_open(data@path)
@@ -498,17 +502,23 @@ setMethod("storeWrite",
             if (is.null(e)) next
             e <- if (p$directed) e[from_id != to_id] else e[from_id < to_id]
             data.table::setnames(e, "value", pat_col)
+            if (p$directed) {
+                if (type == "spatial") e[, weight := 1 / distance]
+                else e[, weight := 1 / (1 + distance)]
+                data.table::setcolorder(e, c("from_id", "to_id", "weight", "distance"))
+            }
             if (!is.null(oth)) {
                 w <- .h5ad_csr_rows(oth, r[1L], r[2L])
                 if (!is.null(w)) {
-                    data.table::setnames(w, "value", "weight")
+                    data.table::setnames(w, "value", "connectivity")
                     e <- w[e, on = c("from_id", "to_id")]
                     # absent from a sparse matrix is a stored zero
-                    e[is.na(weight), weight := 0]
+                    e[is.na(connectivity), connectivity := 0]
                 } else {
-                    e[, weight := 0]
+                    e[, connectivity := 0]
                 }
-                data.table::setcolorder(e, c("from_id", "to_id", "weight", "distance"))
+                data.table::setcolorder(e, c("from_id", "to_id", "weight",
+                                             "distance", "connectivity"))
             }
             data.table::setorder(e, from_id, to_id)
             .write_parquet_file(e, file.path(
@@ -705,8 +715,8 @@ h5adDimReds <- function(h5ad_path, keys = NULL,
 #' `distances_key`. Each is streamed with [h5adEdgeInput()] into a
 #' [parquetEdgeStore-class] of `gsource`.
 #'
-#' With distances, the graph is the directed kNN they describe, weighted by
-#' the connectivity of each pair (0 where the connectivities omit it), with
+#' With distances, the graph is the directed kNN they describe, weighted as
+#' Giotto weights its own networks (see [h5adEdgeInput-class]), with
 #' self-loops dropped. With connectivities alone it is undirected. scanpy's
 #' `neighbors` is named `kNN.<rep>` (`<rep>` from `params/use_rep`, default
 #' `pca`). A key containing "spatial" gives a spatial network, named as

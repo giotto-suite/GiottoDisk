@@ -117,7 +117,7 @@ test_that("dim reductions carry PCA loadings and eigenvalues", {
 
 # networks ####
 
-test_that("the kNN streams without self-loops, weighted by connectivity", {
+test_that("the kNN streams without self-loops, weighted 1 / (1 + distance), connectivities kept", {
     fx <- make_h5ad()
     nets <- h5adNetworks(fx$path, gsrc, batch_records = 20, verbose = FALSE)
     expect_setequal(names(nets), c("kNN.pca", "spatial_neighbors"))
@@ -132,9 +132,10 @@ test_that("the kNN streams without self-loops, weighted by connectivity", {
     data.table::setnames(got, c("from_id", "to_id"), c("from", "to"))
     from <- rep(seq_along(fx$cells), each = ncol(fx$nb)); to <- as.vector(t(fx$nb))
     want <- data.table::data.table(from = fx$cells[from], to = fx$cells[to],
-        weight = fx$conn[cbind(from, to)], distance = fx$D[cbind(from, to)])
+        weight = 1 / (1 + fx$D[cbind(from, to)]), distance = fx$D[cbind(from, to)],
+        connectivity = fx$conn[cbind(from, to)])
     data.table::setorder(got, from, to); data.table::setorder(want, from, to)
-    expect_equal(got[, .(from, to, weight, distance)], want)
+    expect_equal(got[, .(from, to, weight, distance, connectivity)], want)
     expect_true(all(got[, .N, by = from]$N == ncol(fx$nb)))  # uniform degree
 
     # same edges through the in-memory writer give the same store contents
@@ -145,6 +146,15 @@ test_that("the kNN streams without self-loops, weighted by connectivity", {
     data.table::setorder(ref_dt, from, to)
     expect_equal(got[, .(from, to, weight, distance)],
                  ref_dt[, .(from, to, weight, distance)])
+})
+
+test_that("a spatial graph with distances is weighted 1 / distance", {
+    fx <- make_h5ad()
+    inp <- h5adEdgeInput(fx$path, distances_key = "distances")
+    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge", type = "spatial")
+    e <- data.table::setDT(dplyr::collect(arrow::open_dataset(file.path(st@path, "edges"))))
+    expect_equal(e$weight, 1 / e$distance)
+    expect_false("connectivity" %in% names(e))
 })
 
 test_that("a connectivities-only graph is undirected, upper triangle", {
