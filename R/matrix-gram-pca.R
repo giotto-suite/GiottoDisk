@@ -12,21 +12,60 @@ NULL
 #
 # The algebra in between is .gram_eigen_solve(), shared with the parquet
 # path. Lanczos (irlba) re-reads the whole matrix on every iteration; this
-# reads it twice. Dispatches on ANY so DelayedArray stays a suggested
-# package; Giotto's autoPcaParam routes dense on-disk DelayedArrays here.
+# reads it twice.
+
+# One method per matrix family. Not on GiottoClass's `allMatrix` union:
+# DelayedArray joins that union only when GiottoClass loads, after this
+# package's imports were resolved, so dispatch here would not see it.
+.matrix_gram_method <- function(x, param, ...) {
+    args <- as.list(param@param)
+    args$method <- NULL
+    do.call(.matrix_gram_svd, c(list(x = x), args))
+}
+
+#' @rdname reduceData
+#' @export
+setMethod("reduceData", signature(x = "matrix", param = "gramEigenPcaParam"),
+    .matrix_gram_method)
+
+#' @rdname reduceData
+#' @export
+setMethod("reduceData", signature(x = "Matrix", param = "gramEigenPcaParam"),
+    .matrix_gram_method)
 
 #' @rdname reduceData
 #' @export
 setMethod("reduceData",
-    signature(x = "ANY", param = "gramEigenPcaParam"),
+    signature(x = "DelayedArray", param = "gramEigenPcaParam"),
+    .matrix_gram_method)
+
+# autoPcaParam on a DelayedArray (Giotto ADR 0004: the substrate registers
+# its own routing). A dense on-disk matrix, such as an HDF5-backed image
+# embedding, is read twice by gram-eigen where irlba reads it once per
+# Lanczos iteration; taken when the gram fits the budget. Anything else
+# (sparse, or too many features) gets irlba, as Giotto routes in-memory
+# matrices.
+# dry_run = TRUE returns the resolved param without running PCA.
+
+#' @rdname reduceData
+#' @export
+setMethod("reduceData",
+    signature(x = "DelayedArray", param = "autoPcaParam"),
     function(x, param, ...) {
-        if (!(is.matrix(x) || inherits(x, c("Matrix", "DelayedArray")))) {
-            stop("[gram PCA] no gram-eigen PCA for a '", class(x)[[1L]],
-                "'", call. = FALSE)
+        n_feat <- if (is.null(param$feats_to_use)) nrow(x) else
+            length(param$feats_to_use)
+        knobs <- as.list(param@param)
+        knobs$method  <- NULL
+        knobs$dry_run <- NULL
+        resolved <- if (!DelayedArray::is_sparse(x) &&
+                .pca_gram_fits(n_feat)) {
+            do.call(gramEigenPcaParam, knobs)
+        } else {
+            # as Giotto routes in-memory matrices
+            do.call(Giotto::pcaParam, c(list(method = "irlba"), knobs))
         }
-        args <- as.list(param@param)
-        args$method <- NULL
-        do.call(.matrix_gram_svd, c(list(x = x), args))
+        if (isTRUE(param$dry_run)) return(resolved)
+        reduceData(x, resolved, ...)
     }
 )
 

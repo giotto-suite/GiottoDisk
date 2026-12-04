@@ -45,7 +45,28 @@ test_that("gram PCA reads an HDF5-backed matrix in blocks", {
 })
 
 test_that("gram PCA refuses what it cannot read", {
-    expect_error(reduceData(list(1), gramEigenPcaParam()), "no gram-eigen")
+    expect_error(reduceData(list(1), gramEigenPcaParam()))
     m <- .gram_fixture(p = 4L)
     expect_warning(reduceData(m, gramEigenPcaParam(ncp = 10L)), "ncp")
+})
+
+test_that("auto PCA routes a dense DelayedArray to gram-eigen, else irlba", {
+    skip_if_not_installed("HDF5Array")
+    m <- .gram_fixture()
+    h5 <- withr::local_tempfile(fileext = ".h5")
+    a <- HDF5Array::writeHDF5Array(m, h5, "x", with.dimnames = TRUE)
+    auto <- Giotto::pcaParam("auto", ncp = 4L, dry_run = TRUE)
+    expect_s4_class(reduceData(a, auto), "gramEigenPcaParam")
+    expect_s4_class(reduceData(t(t(a)), auto), "gramEigenPcaParam")
+    # in memory, sparse, or a gram over the budget: Giotto's irlba
+    expect_s4_class(reduceData(m, auto), "irlbaPcaParam")
+    sp <- DelayedArray::DelayedArray(Matrix::rsparsematrix(12, 50, 0.1))
+    expect_s4_class(reduceData(sp, auto), "irlbaPcaParam")
+    withr::local_options(giottodisk.pca_auto_budget_gb = 1e-9)
+    expect_s4_class(reduceData(a, auto), "irlbaPcaParam")
+    withr::local_options(giottodisk.pca_auto_budget_gb = 5)
+    # and it runs: the same PCA as asking for gram-eigen
+    res <- reduceData(a, Giotto::pcaParam("auto", ncp = 4L))
+    ref <- reduceData(a, gramEigenPcaParam(ncp = 4L))
+    expect_equal(res, ref)
 })

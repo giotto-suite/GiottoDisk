@@ -126,12 +126,10 @@ setMethod("reduceData",
         } else {
             length(x@feat_ids)
         }
-        budget_gb  <- getOption("giottodisk.pca_auto_budget_gb", 5)
-        gram_bytes <- as.numeric(n_feat)^2 * 8
         knobs <- as.list(param@param)
         knobs$method  <- NULL   # strip auto sentinel
         knobs$dry_run <- NULL   # not a concrete-flavor arg
-        resolved <- if (gram_bytes < budget_gb * 1e9) {
+        resolved <- if (.pca_gram_fits(n_feat)) {
             do.call(gramEigenPcaParam, knobs)
         } else {
             do.call(Giotto::pcaParam,
@@ -141,6 +139,15 @@ setMethod("reduceData",
         reduceData(x, resolved, ...)
     }
 )
+
+
+# Whether the features x features gram of `n_feat` features fits the
+# `giottodisk.pca_auto_budget_gb` budget (default 5 GB, P <= ~25k): the one
+# rule auto PCA uses to pick gram-eigen, for stores and matrices alike.
+.pca_gram_fits <- function(n_feat) {
+    budget_gb <- getOption("giottodisk.pca_auto_budget_gb", 5)
+    as.numeric(n_feat)^2 * 8 < budget_gb * 1e9
+}
 
 
 # ---- Streaming Halko core --------------------------------------------------
