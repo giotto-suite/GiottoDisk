@@ -119,8 +119,12 @@
   the matrix twice in blocks of cells (gram, then projection) instead of
   once per Lanczos iteration, for dense on-disk matrices such as
   HDF5-backed image embeddings. The algebra is shared with the parquet path
-  (`.gram_eigen_solve()`). Giotto's `pcaParam("auto")` routes dense
-  on-disk `DelayedArray` expression here.
+  (`.gram_eigen_solve()`). `pcaParam("auto")` on a `DelayedArray` is routed
+  by GiottoDisk (`reduceData(DelayedArray, autoPcaParam)`, Giotto ADR 0004):
+  gram-eigen for a dense matrix whose gram fits
+  `giottodisk.pca_auto_budget_gb` (the same rule as for parquet stores),
+  irlba otherwise. DelayedArray moves to Imports; it is already installed
+  with GiottoClass (through ScaledMatrix).
 - HDF5-backed expression (an `HDF5Array`, also under delayed transposes or
   dimnames, e.g. Giotto's `calculateImageEmbedding(h5_file = )`) is adopted
   into a project like a BPCells matrix: `sourceAdopt()` moves its file into

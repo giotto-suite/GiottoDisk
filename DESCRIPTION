@@ -22,6 +22,7 @@ Imports:
     arrow,
     checkmate,
     data.table (>= 1.12.2),
+    DelayedArray,
     digest,
     dplyr,
     Giotto (>= 4.3.9),

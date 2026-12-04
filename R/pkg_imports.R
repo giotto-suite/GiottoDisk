@@ -10,5 +10,6 @@
 #' @importClassesFrom terra SpatVector
 #' @importFrom Matrix rowSums colSums rowMeans colMeans crossprod
 #' @importClassesFrom Matrix Matrix
+#' @importClassesFrom DelayedArray DelayedArray
 #' @import data.table
 NULL
