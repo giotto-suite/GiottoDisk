@@ -263,7 +263,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     data_list <- gobject[["expression"]]
     for (x_i in data_list) {
         mat <- x_i[]
-        if (!inherits(mat, "IterableMatrix")) next
+        if (!inherits(mat, "IterableMatrix") && is.null(.h5_seed(mat))) next
         if (sourceContains(src, mat)) next
 
         vmsg(.v = verbose, sprintf(
@@ -548,8 +548,10 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
             function(d) .hash(BPCells::open_matrix_dir(d)),
             FUN.VALUE = character(1L)
         )
-    } else if (inherits(mat, "HDF5Array")) {
-        .hash(HDF5Array::HDF5Array(HDF5Array::path(mat), HDF5Array::name(mat)))
+    } else if (!is.null(seed <- .h5_seed(mat))) {
+        # an HDF5Array, also under delayed ops (t(), dimnames): hash its
+        # dataset (HDF5Array has no name() accessor; the seed holds it)
+        .h5_hash(seed)
     } else if (inherits(mat, "unionParquetStore") ||
                inherits(mat, "unionParquetExprStore")) {
         unlist(lapply(mat@stores, .ss_hash_expr_base))
@@ -601,7 +603,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     mat_list <- gobject[["expression"]]
 
     is_tracked_class <- vapply(mat_list,
-        function(x) inherits(x[], tracked_classes),
+        function(x) inherits(x[], tracked_classes) || !is.null(.h5_seed(x[])),
         FUN.VALUE = logical(1L)
     )
     mat_list <- mat_list[is_tracked_class]

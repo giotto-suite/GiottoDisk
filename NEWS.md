@@ -133,6 +133,18 @@
   the spot's center, with the spot's count of that gene as `count`. The GEF
   is read in gene chunks of about `giottodisk.gef_batch_rows` records. It
   cannot be combined with `load_binpoints`.
+- Gram-eigen PCA for matrix-like expression outside parquet stores:
+  `reduceData(<matrix | Matrix | DelayedArray>, gramEigenPcaParam())` reads
+  the matrix twice in blocks of cells (gram, then projection) instead of
+  once per Lanczos iteration, for dense on-disk matrices such as
+  HDF5-backed image embeddings. The algebra is shared with the parquet path
+  (`.gram_eigen_solve()`). Giotto's `pcaParam("auto")` routes dense
+  on-disk `DelayedArray` expression here.
+- HDF5-backed expression (an `HDF5Array`, also under delayed transposes or
+  dimnames, e.g. Giotto's `calculateImageEmbedding(h5_file = )`) is adopted
+  into a project like a BPCells matrix: `sourceAdopt()` moves its file into
+  the vault and re-points it, `snapshotSave()` adopts and tags it, and
+  `sourceContains()` finds it.
 - `as(<store>, "dgCMatrix")` reads the store into memory without the size
   guard of `storeRead(output = "dgcmatrix")` (`giottodisk.dgc_max_rows` /
   `_cols`): coercing is an explicit request for the values. Code written for
@@ -171,6 +183,8 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- `snapshotSave()` no longer fails on HDF5Array expression: its hash
+  called `HDF5Array::name()`, which does not exist.
 - duckdb and sedona reads of a store filtered by a long ID list are fast
   again. Above 100 IDs the list is registered with the engine instead of
   written into the query, which made every read of the atera polygons,
