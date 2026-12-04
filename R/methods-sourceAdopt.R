@@ -24,8 +24,9 @@ NULL
     }
     seeds <- DelayedArray::seedApply(x, function(s) {
         if (methods::is(s, "HDF5ArraySeed")) {
-            list(file = normalizePath(s@filepath, mustWork = FALSE),
-                name = s@name)
+            # the dataset name has no exported accessor in HDF5Array
+            list(file = normalizePath(DelayedArray::path(s),
+                mustWork = FALSE), name = s@name)
         }
     })
     if (length(seeds) != 1L || is.null(seeds[[1L]])) return(NULL)
@@ -34,9 +35,9 @@ NULL
 
 # `x` reading its HDF5 dataset from `file` instead
 .h5_repoint <- function(x, file) {
+    # path<- checks that `file` holds the same dataset
     DelayedArray::modify_seeds(x, function(s) {
-        s@filepath <- file
-        s
+        DelayedArray::`path<-`(s, value = file)
     })
 }
 
