@@ -5,3 +5,4 @@ tests
 ^vignettes/articles$
 ^adr$
 ^bench$
+^\.github$
