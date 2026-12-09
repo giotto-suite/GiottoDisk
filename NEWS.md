@@ -125,6 +125,13 @@
 - `sourceContains(src, <giotto>)` tells whether a `snapshotSave()` would move
   any of the object's stores into the project, and names them if so.
 ## new
+- Images written straight into the vault are registered in place:
+  `sourceAdopt()` and `snapshotSave()` give an image under
+  `artifacts/<uid>/` (a file, or a VRT with its tiles) a manifest entry when
+  it has none, with no copy, as for BPCells and HDF5 matrices.
+  `getArtifactDumpDir(src)` returns a project's vault without setting the
+  dump, for writers that know the object they write for (Giotto's
+  `processImages()` on a disk-backed object).
 - NMF streams over disk-backed expression: `reduceData(<store>,
   nmfParam("als"))` runs Giotto's alternating least squares (RcppML's
   solvers) one pass over cell windows per iteration, so memory stays at one
