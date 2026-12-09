@@ -601,11 +601,11 @@ rationale (manifest design, dump lifecycle, multi-analysis guarantees).
 
 ```
 <project_dir>/
-  giottodir.<n>.json   # registry, one file per version (highest current, two kept)
+  giottodir.<n>/       # registry, one folder per version (highest current, two kept)
   giottodir.json       # stub: schema version only
   artifacts/<uid>/...  # vault
-  _pending/            # queued registry edits, one file per edit
-  _tmp/                # temp files before they are linked or renamed in
+  _pending/            # queued registry edits, one folder per edit
+  _tmp/                # temp files and folders before they are renamed in
   giottosave/<name>.<id>/  # one folder per snapshot; folder name = tag
     gobject.RDS            # the object (or gobject.qs2); removed on delete
     manifest.json          # what it holds (giotto snapshots only)
@@ -617,9 +617,9 @@ rationale (manifest design, dump lifecycle, multi-analysis guarantees).
 
 Manifest access: `src["uid"]`, `src["uid", "field"]`, `src[, "field"]`,
 `as.data.frame(src)`. Reads fold pending edits into the next registry version
-(adr/0023): commit = hard-link a complete temp file to `giottodir.<top+1>.json`,
-which fails if another writer got there first; the loser re-reads and retries.
-No lock.
+(adr/0023): commit = rename a complete folder onto `giottodir.<top+1>`, which
+fails if another writer got there first (a folder holding a file is never
+replaced, adr/0027); the loser re-reads and retries. No lock.
 
 ### Implementation constraints (for code work)
 
@@ -685,7 +685,9 @@ No lock.
 - **Registry I/O** goes only through `.gdsrc_store_list/read/create/delete`
   (keys relative to the project), the seam a remote backend replaces. No
   `list.files()` / `file.exists()` / `unlink()` on registry or `_pending`
-  files elsewhere.
+  records elsewhere. Locally a key is a folder holding `record.json`; never
+  empty one in place (a rename onto an empty folder succeeds), which is why
+  `.gdsrc_store_delete` renames it into `_tmp/` first (adr/0027).
 - **`sourcePrune`**: removes untagged artifacts; protection transitive
   via BFS over `depends`. Commits first, deletes vault folders after, drops
   dead tags. A snapshot deleted within the grace period (`grace =`,

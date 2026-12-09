@@ -27,13 +27,14 @@ setClass("gsource",
 #' Contained artifacts are tracked via a manifest (the registry) with a
 #' record per artifact.
 #' 
-#' Writers queue edits as files in `_pending/`, one file per edit, and a
-#' read folds them into the registry as its next version. A version is
-#' published by creating its file only if no other writer created it first,
-#' so processes sharing a project never overwrite each other's commits, and
-#' no lock is needed. A record's fields are written once, when it is
-#' created; its snapshot tags (`giottosave`) and dependencies (`depends`)
-#' are only ever added to, and dead tags are dropped by [sourcePrune()].
+#' Writers queue edits in `_pending/`, one per edit, and a read folds them
+#' into the registry as its next version. A version is published by renaming
+#' a complete folder onto its name, which fails if another writer published
+#' it first, so processes sharing a project never overwrite each other's
+#' commits, and no lock is needed. A record's fields are written once, when
+#' it is created; its snapshot tags (`giottosave`) and dependencies
+#' (`depends`) are only ever added to, and dead tags are dropped by
+#' [sourcePrune()].
 #' 
 #' # Artifact tracking
 #' 
@@ -44,12 +45,12 @@ setClass("gsource",
 #' 
 #' # Directory Structure
 #' 
-#' * `giottodir.<n>.json` - the registry, one file per version; the highest
+#' * `giottodir.<n>` - the registry, one folder per version; the highest
 #' `n` is current and the one below it is kept.
 #' * `giottodir.json` - stub carrying the project's schema version.
 #' * `artifacts` - vault directory containing the actual data artifacts
 #' which are within subdirectories named by their `uid`.
-#' * `_pending` - directory containing pending edits to the manifest.
+#' * `_pending` - pending edits to the manifest, one folder per edit.
 #' * `giottosave` - one folder per snapshot, `giottosave/<name>.<id>/`,
 #' holding the serialized giotto object (`gobject.RDS` or `gobject.qs2`)
 #' that references assets controlled by the `gDirSource`.
@@ -175,15 +176,15 @@ resolveSource <- function(path) {
 #' @title Giotto Directory JSON
 #' @description
 #' Internal utilities for reading and editing the [gDirSource] registry
-#' (`giottodir.<n>.json`).
+#' (`giottodir.<n>`).
 #' @keywords internal
 NULL
 
 ## path setting ####
 
 # p is giotto directory. `giottodir.json` is a stub carrying only the schema
-# version, so a GiottoDisk that predates schema v3 refuses the project; the
-# registry itself is giottodir.<n>.json (adr/0023).
+# version, so a GiottoDisk that predates the current schema refuses the
+# project; the registry itself is giottodir.<n> (adr/0023, adr/0027).
 .gdsrc_json_path <- function(p) {
     file.path(p, "giottodir.json")
 }
@@ -194,8 +195,8 @@ NULL
     file.path(p, .GDSRC_PENDING_DIR)
 }
 
-# Temp files are written in the project's `_tmp/`, on the project's
-# filesystem so they can be linked or renamed into place, and out of the way
+# Temp files and folders are written in the project's `_tmp/`, on the
+# project's filesystem so they can be renamed into place, and out of the way
 # when a crash leaves one behind.
 .GDSRC_TMP_DIR <- "_tmp"
 
@@ -288,37 +289,64 @@ NULL
 # project: list, read, create-if-absent and delete. They are what a remote
 # backend replaces (create-if-absent: S3 `If-None-Match: *`, GCS generation
 # 0); nothing above them touches registry files (adr/0023).
+#
+# Locally a key is a folder holding one file, `record.json`. POSIX and
+# Windows both refuse a rename onto a folder that has a file in it, FAT and
+# exFAT included, so renaming a complete staged folder onto the key is
+# create-if-absent without hard links (adr/0027).
 
-# names in `dir` matching `pattern`
+.GDSRC_RECORD_FILE <- "record.json"
+
+# names in `dir` matching `pattern`. Patterns are anchored, so the `._` files
+# macOS leaves on FAT and exFAT never match.
 .gdsrc_store_list <- function(p, dir = ".", pattern = NULL) {
     list.files(file.path(p, dir), pattern = pattern)
 }
 
-# A JSON file, or NULL when it cannot be read. Only a read error counts: a
+# A record, or NULL when it cannot be read. Only a read error counts: a
 # warning raised mid-read (R closing an unused connection, say) must not,
 # since basing a commit on an older version would drop the newest's edits.
 .gdsrc_store_read <- function(p, key) {
-    tryCatch(.json_read(file.path(p, key)), error = function(e) NULL)
+    tryCatch(.json_read(file.path(p, key, .GDSRC_RECORD_FILE)),
+        error = function(e) NULL)
 }
 
-# Write `x` as JSON at `key` unless something is there already: TRUE when
-# written, FALSE when not. The file appears whole. Signals a `gdsrc_readonly`
-# condition when the project cannot be written.
+# Write `x` as the record at `key` unless one is there already: TRUE when
+# written, FALSE when not. The record appears whole. Signals a
+# `gdsrc_readonly` condition when the project cannot be written.
 .gdsrc_store_create <- function(p, key, x) {
     target <- file.path(p, key)
     d <- dirname(target)
     if (!dir.exists(d)) dir.create(d, recursive = TRUE, showWarnings = FALSE)
-    temp <- .gdsrc_tmpfile(p)
-    if (any(file.access(c(d, dirname(temp)), mode = 2L) != 0L)) {
+    stage <- .gdsrc_tmpfile(p)
+    if (any(file.access(c(d, dirname(stage)), mode = 2L) != 0L)) {
         stop(.gdsrc_readonly(p))
     }
-    on.exit(unlink(temp, force = TRUE), add = TRUE)
-    jsonlite::write_json(x, temp)
-    .gdsrc_publish(temp, target)
+    on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
+    dir.create(stage)
+    jsonlite::write_json(x, file.path(stage, .GDSRC_RECORD_FILE))
+    # not needed for correctness: R on Windows retries a refused rename for
+    # about 5 s, so a taken name is turned away here first
+    if (dir.exists(target)) return(FALSE)
+    .gdsrc_hook("publish")
+    if (.gdsrc_rename(stage, target)) return(TRUE)
+    # NFS can report a retried rename as failed after the first attempt moved
+    # the folder; the stage is unique to this call, so if it is gone, it moved
+    if (!dir.exists(stage)) return(TRUE)
+    if (dir.exists(target)) return(FALSE)
+    stop("[gDirSource] could not move a registry record into place:\n  ",
+        target, call. = FALSE)
 }
 
+# A record is renamed into `_tmp/` before it is removed, so its name goes from
+# a full folder to none in one step: a folder emptied in place would take the
+# next rename onto it.
 .gdsrc_store_delete <- function(p, keys) {
-    unlink(file.path(p, keys), force = TRUE)
+    for (key in keys) {
+        gone <- .gdsrc_tmpfile(p)
+        .gdsrc_rename(file.path(p, key), gone)
+        unlink(gone, recursive = TRUE, force = TRUE)
+    }
     invisible()
 }
 
@@ -330,41 +358,22 @@ NULL
     ))
 }
 
-# Hard-link `from` to `to`; FALSE if `to` exists. On a filesystem without
-# hard links (FAT, some network shares and synced folders), option
-# giottodisk.commit_by_rename publishes by rename, which is safe only while a
-# single process writes the project.
-.gdsrc_publish <- function(from, to) {
-    if (isTRUE(getOption("giottodisk.commit_by_rename", FALSE))) {
-        if (file.exists(to)) return(FALSE)
-        return(file.rename(from, to))
-    }
-    ok <- .gdsrc_link(from, to)
-    if (ok || file.exists(to)) return(ok)
-    stop("[gDirSource] could not commit the registry in:\n  ", dirname(to),
-        "\nThe filesystem may not support hard links, which commits rely on.",
-        "\noptions(giottodisk.commit_by_rename = TRUE) commits by rename",
-        " instead, which is safe only while one process writes the project.",
-        call. = FALSE
-    )
-}
-
-# file.link(), apart so tests can stand in a filesystem without hard links
-.gdsrc_link <- function(from, to) suppressWarnings(file.link(from, to))
+# file.rename(), apart so tests can stand in for a filesystem's answers
+.gdsrc_rename <- function(from, to) suppressWarnings(file.rename(from, to))
 
 ## registry versions ####
 
-# The registry is a series of whole files, giottodir.<n>.json. A commit
-# creates version n + 1 only if that name is free: of writers that read
-# version n, one commits and the others re-read and retry. A reader takes the
-# highest number whose header agrees with its name. Two versions are kept
+# The registry is a series of whole records, giottodir.<n>. A commit creates
+# version n + 1 only if that name is free: of writers that read version n,
+# one commits and the others re-read and retry. A reader takes the highest
+# number whose header agrees with its name. Two versions are kept
 # (adr/0023).
 
-.GDSRC_REGISTRY_RE <- "^giottodir\\.([0-9]{8,})\\.json$"
+.GDSRC_REGISTRY_RE <- "^giottodir\\.([0-9]{8,})$"
 .GDSRC_COMMIT_ATTEMPTS <- 50L
 
 .gdsrc_registry_key <- function(n) {
-    sprintf("giottodir.%08d.json", as.integer(n))
+    sprintf("giottodir.%08d", as.integer(n))
 }
 
 # version numbers on disk, ascending
@@ -396,7 +405,7 @@ NULL
             }
         }
     }
-    stop("[gDirSource] no readable registry (giottodir.<n>.json) in:\n  ", p,
+    stop("[gDirSource] no readable registry (giottodir.<n>) in:\n  ", p,
         call. = FALSE)
 }
 
@@ -501,11 +510,12 @@ NULL
 
 # giottodir.json as a stub: the schema version and nothing else. Written
 # plainly, outside the storage seam: it changes only at setup and upgrades.
-.gdsrc_write_stub <- function(p) {
+.gdsrc_write_stub <- function(p, version = .GDSRC_SCHEMA_VERSION) {
     .json_atomic_write(list(
-        header = .gdsrc_json_header(),
+        header = .gdsrc_json_header(version),
         content = structure(list(), names = character()),
-        note = "The registry is giottodir.<n>.json, the highest n."
+        note = paste("The registry is the giottodir.<n> beside this file",
+            "with the highest n.")
     ), .gdsrc_json_path(p), temp_file = .gdsrc_tmpfile(p))
 }
 
@@ -522,6 +532,9 @@ NULL
     }
     if (!length(.gdsrc_registry_versions(p))) {
         .gdsrc_check_schema(p)
+        if (length(.gdsrc_v3_versions(p))) {
+            return(.gdsrc_v3_read(p, consolidate = consolidate))
+        }
         return(.gdsrc_legacy_read(p, consolidate = consolidate))
     }
     if (consolidate) return(.gdsrc_json_consolidate(p))
@@ -533,7 +546,7 @@ NULL
 # Fields holding sets; edits only add to them. Every other field is written
 # once, when the record is created.
 .GDSRC_SET_FIELDS <- c("giottosave", "depends")
-.GDSRC_EDIT_RE <- "^edit_.+\\.json$"
+.GDSRC_EDIT_RE <- "^edit_[A-Za-z0-9_-]+$"
 
 # A set field's value: its distinct values without NA. An empty giottosave
 # is NA, since every record has one; an empty depends is dropped (NULL).
@@ -570,7 +583,7 @@ NULL
             call. = FALSE)
     }
     host <- substr(gsub("[^A-Za-z0-9-]", "-", Sys.info()[["nodename"]]), 1, 16)
-    key <- file.path(.GDSRC_PENDING_DIR, sprintf("edit_%s_%s_%s.json", host,
+    key <- file.path(.GDSRC_PENDING_DIR, sprintf("edit_%s_%s_%s", host,
         Sys.getpid(), .make_uid(n = 10L, include_pid = FALSE)
     ))
     entry <- list(header = .gdsrc_json_header(), uid = uid, create = create,
@@ -636,14 +649,17 @@ NULL
 # listing and reading was applied and removed by a newer version, and is
 # left out.
 .gdsrc_pending_edits <- function(p) {
-    f <- .gdsrc_store_list(p, .GDSRC_PENDING_DIR, pattern = "\\.json$")
-    legacy <- f[!grepl(.GDSRC_EDIT_RE, f)]
+    # an older GiottoDisk wrote edits as .json files
+    legacy <- .gdsrc_store_list(p, .GDSRC_PENDING_DIR,
+        pattern = "^[^.].*\\.json$")
     if (length(legacy)) {
         stop("[gDirSource] pending edits written by an older GiottoDisk in:\n  ",
             .gdsrc_json_pending_dir(p), "\nRun sourceUpdate(\"", p,
             "\") with no other process using the project.\n", call. = FALSE)
     }
-    f <- setdiff(f, .gdsrc_registry_applied(p))
+    f <- setdiff(
+        .gdsrc_store_list(p, .GDSRC_PENDING_DIR, pattern = .GDSRC_EDIT_RE),
+        .gdsrc_registry_applied(p))
     edits <- lapply(file.path(.GDSRC_PENDING_DIR, f), .gdsrc_store_read, p = p)
     names(edits) <- f
     edits[!vapply(edits, is.null, NA)]
@@ -681,7 +697,7 @@ NULL
 .gdsrc_legacy_apply <- function(p, content) {
     d <- .gdsrc_json_pending_dir(p)
     edits <- list.files(d, pattern = "\\.json$", full.names = TRUE)
-    edits <- edits[!grepl(.GDSRC_EDIT_RE, basename(edits))]
+    edits <- edits[!grepl(.GDSRC_V3_EDIT_RE, basename(edits))]
     for (f in edits) {
         uid <- sub("\\.json$", "", basename(f))
         content[[uid]] <- utils::modifyList(content[[uid]] %||% list(),
@@ -694,7 +710,7 @@ NULL
 .gdsrc_legacy_consolidate <- function(p) {
     d <- .gdsrc_json_pending_dir(p)
     edits <- list.files(d, pattern = "\\.json$", full.names = TRUE)
-    edits <- edits[!grepl(.GDSRC_EDIT_RE, basename(edits))]
+    edits <- edits[!grepl(.GDSRC_V3_EDIT_RE, basename(edits))]
     if (!length(edits)) return(invisible(TRUE))
     data <- .json_read(.gdsrc_json_path(p))
     .gdsrc_legacy_write(p, .gdsrc_legacy_apply(p, data$content),
@@ -709,6 +725,63 @@ NULL
         list(header = .gdsrc_json_header(version), content = x),
         .gdsrc_json_path(p), temp_file = .gdsrc_tmpfile(p)
     )
+}
+
+# Schema v3 kept registry versions and edits as plain files,
+# giottodir.<n>.json and _pending/edit_*.json, published by hard link. Kept
+# for sourceUpdate() and for reading with the schema check off.
+
+.GDSRC_V3_REGISTRY_RE <- "^giottodir\\.([0-9]{8,})\\.json$"
+.GDSRC_V3_EDIT_RE <- "^edit_.+\\.json$"
+
+.gdsrc_v3_key <- function(n) sprintf("giottodir.%08d.json", as.integer(n))
+
+.gdsrc_v3_versions <- function(p) {
+    f <- list.files(p, pattern = .GDSRC_V3_REGISTRY_RE)
+    sort(as.integer(sub(.GDSRC_V3_REGISTRY_RE, "\\1", f)))
+}
+
+# the newest readable version as list(n, header, content), with the edits it
+# and the versions below it have not applied folded in when `consolidate`
+.gdsrc_v3_read <- function(p, consolidate = FALSE) {
+    ns <- .gdsrc_v3_versions(p)
+    regs <- lapply(ns, function(n) {
+        reg <- tryCatch(.json_read(file.path(p, .gdsrc_v3_key(n))),
+            error = function(e) NULL)
+        if (identical(as.integer(reg$header$seq), as.integer(n))) reg
+    })
+    ok <- which(!vapply(regs, is.null, NA))
+    if (!length(ok)) {
+        stop("[gDirSource] no readable registry (giottodir.<n>.json) in:\n  ",
+            p, call. = FALSE)
+    }
+    reg <- regs[[max(ok)]]
+    content <- reg$content %||% list()
+    if (consolidate) {
+        applied <- unlist(lapply(regs, function(r) r$header$applied))
+        d <- .gdsrc_json_pending_dir(p)
+        f <- setdiff(list.files(d, pattern = .GDSRC_V3_EDIT_RE), applied)
+        edits <- lapply(file.path(d, f), .json_read)
+        content <- Reduce(.gdsrc_apply_edit, edits, content)
+    }
+    list(n = max(ns), header = reg$header, content = content)
+}
+
+# version 1 of a v3 registry; only the v2 -> v3 upgrade writes one
+.gdsrc_v3_write <- function(p, content) {
+    .json_atomic_write(list(
+        header = .gdsrc_json_header(3L, seq = 1L,
+            hash = .gdsrc_content_hash(content), applied = character()),
+        content = content
+    ), file.path(p, .gdsrc_v3_key(1L)), temp_file = .gdsrc_tmpfile(p))
+}
+
+.gdsrc_v3_remove <- function(p) {
+    edits <- list.files(.gdsrc_json_pending_dir(p),
+        pattern = .GDSRC_V3_EDIT_RE, full.names = TRUE)
+    unlink(edits, force = TRUE)
+    unlink(file.path(p, .gdsrc_v3_key(.gdsrc_v3_versions(p))), force = TRUE)
+    invisible()
 }
 
 ## snapshot layout ####

@@ -73,18 +73,18 @@ g <- snapshotLoad(src2, "qc_pass")
 
 ```
 <project_dir>/
-  giottodir.<n>.json   # manifest of all tracked artifacts, one file per version
+  giottodir.<n>/       # manifest of all tracked artifacts, one folder per version
   giottodir.json       # stub carrying the layout version
   artifacts/<uid>/...  # vault — each artifact gets its own uid-named subdir
-  _pending/            # queued manifest edits, one file per edit
+  _pending/            # queued manifest edits, one folder per edit
   _tmp/                # temp files before they are moved into place
   giottosave/<name>.<id>/gobject.RDS   # one folder per snapshot
   dump/                # (optional) persistent staging area
 ```
 
 The directory is created on first use. Concurrent writers are safe, from
-one session or several: each `sourceWrite` or save queues its edit as a file
-of its own in `_pending/`, and the next read folds pending edits into the
+one session or several, on any local filesystem including FAT and exFAT: each
+`sourceWrite` or save queues its edit as a record of its own in `_pending/`, and the next read folds pending edits into the
 manifest as its next version. If two processes fold at once, one publishes
 the version and the other reads again and retries; neither overwrites the
 other. An artifact's record is fixed once written; snapshot tags are only
@@ -349,13 +349,12 @@ setArtifactDumpDir(src)   # dump = artifacts/
 
 ## What survives a crash?
 
-- Edit files in `_pending/` are written atomically (a temp file is
-  written, then linked into place). A crashed writer leaves at most a
-  stray temp file in `_tmp/`, which nothing reads.
-- A manifest version appears whole, by a hard link from a complete temp
-  file. A version cut short by a crash or power loss gives way to the one
-  below it, and edit files are deleted one version after they are applied,
-  so the fallback loses nothing.
+- Edits in `_pending/` and manifest versions are written whole in a folder
+  in `_tmp/` and renamed into place. A crashed writer leaves at most a stray
+  folder in `_tmp/`, which nothing reads.
+- A version cut short by a crash or power loss gives way to the one below
+  it, and edits are deleted one version after they are applied, so the
+  fallback loses nothing.
 - Snapshot writes are atomic (staging folder → rename to
   `giottosave/<name>.<id>/`). A folder without its object file is not a
   snapshot.

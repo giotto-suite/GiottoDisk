@@ -60,7 +60,7 @@ be attached as further metadata to the particular uid}
 }
 \description{
 Internal utilities for reading and editing the \link{gDirSource} registry
-(\verb{giottodir.<n>.json}).
+(\verb{giottodir.<n>}).
 }
 \section{Functions}{
 \itemize{

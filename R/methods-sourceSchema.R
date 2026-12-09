@@ -5,20 +5,20 @@ NULL
 # "Schema versions". A layout change bumps .GDSRC_SCHEMA_VERSION and adds its
 # upgrade to .GDSRC_SCHEMA_UPGRADES.
 
-.GDSRC_SCHEMA_VERSION <- 3L
-.GDSRC_SCHEMA_MIN <- 3L
+.GDSRC_SCHEMA_VERSION <- 4L
+.GDSRC_SCHEMA_MIN <- 4L
 
 # On-disk schema version, NA for a directory without a giottodir.json. From
-# v3 giottodir.json is a stub carrying only this. A v3 stamp with no registry
-# versions beside it is an upgrade to v3 that was interrupted, reported as v2
-# so sourceUpdate() finishes it.
+# v3 giottodir.json is a stub carrying only this. A stamp with no registry
+# versions of its layout beside it is an upgrade to it that was interrupted,
+# reported as the version below so sourceUpdate() finishes it.
 .gdsrc_schema_ondisk <- function(p) {
     f <- .gdsrc_json_path(p)
     if (!file.exists(f)) return(NA_integer_)
     v <- as.integer(.json_read(f)$header$versions$manifest %||% NA_integer_)
-    if (!is.na(v) && v >= 3L && !length(.gdsrc_registry_versions(p))) {
-        return(2L)
-    }
+    if (is.na(v)) return(v)
+    if (v >= 4L && !length(.gdsrc_registry_versions(p))) v <- 3L
+    if (v == 3L && !length(.gdsrc_v3_versions(p))) v <- 2L
     v
 }
 
@@ -124,10 +124,11 @@ setMethod("sourceUpdate", signature("gDirSource"), function(src,
     v <- .gdsrc_schema_ondisk(p)
     if (is.na(v)) return(invisible(src))
     if (v == .GDSRC_SCHEMA_VERSION) {
-        # an upgrade interrupted after its registry landed: finish the stub
+        # an upgrade interrupted after its registry landed: finish it
         if (length(.json_read(.gdsrc_json_path(p))$content)) {
             .gdsrc_write_stub(p)
         }
+        .gdsrc_v3_remove(p)
         return(invisible(src))
     }
     if (v > .GDSRC_SCHEMA_VERSION) {
@@ -209,15 +210,30 @@ setMethod("sourceUpdate", signature("gDirSource"), function(src,
     .gdsrc_legacy_consolidate(p)
     manifest <- .gdsrc_legacy_read(p)$content
     .gdsrc_legacy_write(p, manifest, version = 3L)
-    if (!length(.gdsrc_registry_versions(p))) {
-        .gdsrc_registry_commit(p, 0L,
-            manifest %||% structure(list(), names = character()))
+    if (!length(.gdsrc_v3_versions(p))) {
+        .gdsrc_v3_write(p, manifest %||% structure(list(), names = character()))
     }
-    .gdsrc_write_stub(p)
+    .gdsrc_write_stub(p, version = 3L)
+    invisible(TRUE)
+}
+
+# v3 -> v4: registry versions and edits become folders, committed by rename
+# instead of hard link (adr/0027). giottodir.json is stamped v4 first, so a
+# GiottoDisk that writes v3 refuses the project from then on. The v3 files go
+# once the v4 version holds them; a rerun after an interruption starts again
+# from them.
+.gdsrc_upgrade_3_to_4 <- function(p) {
+    .gdsrc_write_stub(p, version = 4L)
+    if (!length(.gdsrc_registry_versions(p))) {
+        reg <- .gdsrc_v3_read(p, consolidate = TRUE)
+        .gdsrc_registry_commit(p, reg$n, reg$content)
+    }
+    .gdsrc_v3_remove(p)
     invisible(TRUE)
 }
 
 .GDSRC_SCHEMA_UPGRADES <- list(
     "1" = .gdsrc_upgrade_1_to_2,
-    "2" = .gdsrc_upgrade_2_to_3
+    "2" = .gdsrc_upgrade_2_to_3,
+    "3" = .gdsrc_upgrade_3_to_4
 )

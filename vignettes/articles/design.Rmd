@@ -587,11 +587,11 @@ design choices follow from this:
 
 ```
 <project_dir>/
-  giottodir.<n>.json   # registry of all tracked artifacts, one file per version
+  giottodir.<n>/       # registry of all tracked artifacts, one folder per version
   giottodir.json       # stub carrying the schema version
   artifacts/<uid>/data # vault — artifact subdirs named by uid
-  _pending/            # queued registry edits, one file per edit
-  _tmp/                # temp files before they are linked or renamed in
+  _pending/            # queued registry edits, one folder per edit
+  _tmp/                # temp files and folders before they are renamed in
   giottosave/<name>.<id>/              # one folder per snapshot
     gobject.RDS                        #   the object (removed on delete)
     snapshot.json                      #   what the save records about itself
@@ -600,9 +600,10 @@ design choices follow from this:
 
 Artifacts are written via `sourceWrite()`: allocate uid → write → hash → queue
 pending edit. A read folds pending edits into the registry as its next version,
-`giottodir.<n+1>.json`, published by hard-linking a complete temp file to that
-name; the link fails if another writer published that version first, and the
-loser reads again and retries. No lock is involved (adr/0023).
+`giottodir.<n+1>/`, published by renaming a complete folder onto that name; the
+rename fails if another writer published that version first, since a folder
+holding a file is never replaced, and the loser reads again and retries. No
+lock is involved (adr/0023, adr/0027).
 
 `sourcePrune()` removes artifacts not referenced by any snapshot, using a BFS
 walk over a `depends` graph for transitive protection.
@@ -663,7 +664,8 @@ on disk:
 Versions: 1 had flat snapshot files tagged by bare name; 2 has snapshot
 folders tagged `<name>.<id>`; 3 moves the registry from `giottodir.json` into
 versioned files (adr/0023), leaving `giottodir.json` as a stub stamped v3 so
-an older GiottoDisk refuses the project. The 1 → 2 upgrade moves `.qs`
+an older GiottoDisk refuses the project; 4 makes each version and edit a
+folder, committed by rename instead of hard link (adr/0027). The 1 → 2 upgrade moves `.qs`
 snapshots too, though qs is no longer read, so their artifacts stay
 protected. A project in an older layout can still be read with the escape
 hatch, but takes no writes.
@@ -673,7 +675,7 @@ hatch, but takes no writes.
 The manifest uses JSON + a `_pending/` write-ahead log rather than a database.
 This is an intentional choice:
 
-- **Zero-serialization concurrent writes**: each edit is its own file in
+- **Zero-serialization concurrent writes**: each edit is its own record in
   `_pending/`, written whole and renamed in — writers never block or
   coordinate with each other. An edit either creates a record (its fields are
   then fixed) or adds snapshot tags or dependencies, so edits give the same
@@ -686,11 +688,10 @@ This is an intentional choice:
   existing catalog on upgrade. JSON has no equivalent risk.
 - **Human-readable and portable**: inspectable with any tool; the format is stable
   across all versions of the package.
-- **Crash recovery**: pending file writes are atomic (written to a temp file
-  in `_tmp/`, then linked into `_pending/`), so a crashed writer leaves at
-  most a stray temp file, which nothing reads. A registry version appears
-  whole, by a hard link, and a version that fails to parse or whose header
-  disagrees with its name gives way to the one below. Edit files are
+- **Crash recovery**: every registry record is written whole in a folder in
+  `_tmp/` and renamed into place, so a crashed writer leaves at most a stray
+  folder in `_tmp/`, which nothing reads. A version that fails to parse or
+  whose header disagrees with its name gives way to the one below. Edits are
   deleted one version after they were applied, so falling back loses nothing.
 
 The only meaningful gap vs a database catalog is query performance at thousands
@@ -783,10 +784,11 @@ enough to get deduplication benefits across related analyses, small enough that
 | SLURM array jobs | Independent gsource per sample | No shared-manifest contention; each job manages its own vault |
 | Multi-analysis | Single shared gsource | All gobjects share one project dir; shared artifacts deduplicated automatically |
 
-Commits need hard links, which are atomic on local filesystems and NFS. On a
-filesystem without them (FAT, some SMB shares and synced folders),
-`options(giottodisk.commit_by_rename = TRUE)` commits by rename instead, which
-is safe only while one process writes the project.
+Commits need only a rename that refuses a folder holding a file. POSIX and
+Windows both define rename that way, and it holds on FAT and exFAT, which
+have no hard links. Folders synced between machines (Dropbox, iCloud,
+OneDrive) are not safe for several writers: the sync can merge two writers'
+versions after the fact.
 
 ### Overlap Provenance
 
