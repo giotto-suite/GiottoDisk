@@ -58,6 +58,11 @@
   outside any cell (`cell_ID == 0`) and the vendor's own cell assignment are
   kept. With fewer than 2 arrow IO threads, which hang parquet reads, the
   write raises them to 2 for its duration.
+- CosMx disk reader: with `fovs`, the `tx_file` conversion keeps only those
+  FOVs, under a cache of its own, unless the whole file is already cached.
+  Reading 3 of the 108 FOVs of the breast slide caches 68 MB instead of
+  2.6 GB. When none of the FOVs is in the `tx_file`, it stops and names the
+  file and the FOVs.
 - CosMx disk reader: `create_gobject()` takes the in-memory reader's
   arguments, in the same order, so `createGiottoCosMxObject(backend =)`
   passes them unchanged. Images load through `load_images` /
@@ -193,6 +198,18 @@
   that corner, half a bin off the image. Their cell metadata gets `array_row` and
   `array_col`, the bin's position in the grid. Parent bins (`load_bin_mapping`) are found
   from the centers.
+- `importCosMxDisk()` and `createGiottoCosMxObject(backend = )` with protein
+  and the RNA read only as transcripts (`load_expression = FALSE,
+  load_transcripts = TRUE`) left the RNA cell metadata empty: `meta_cols`
+  went to the protein metadata only. They are now read for RNA as well.
+- The same readers with RNA only, read as transcripts, kept every polygon,
+  including cells with no row in the RNA metadata (their metadata NA). They
+  now keep the RNA metadata's cells and drop the other polygons with a
+  warning, as with protein.
+- With protein and the RNA read only as transcripts, the object's default
+  feat_type was the protein, so calls without `feat_type` looked for genes
+  among the proteins. The transcripts are now set before the expression, as
+  in the in-memory reader, and RNA stays the default.
 - SedonaDB queries read a store with a CRS in that CRS, including one opened
   from its path, and geometry the bin-points area rule builds against it
   takes it too.

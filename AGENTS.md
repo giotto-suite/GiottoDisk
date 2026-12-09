@@ -809,6 +809,9 @@ object, since it has no disk representation yet.
   each chunk in R (`storeRead(cosmxScanInput)`) and renumbers the kept rows.
   The polygon CSV is line-filtered in file order into a temporary CSV before
   the conversion (an arrow filter would reorder rows and scatter vertices).
+  The `tx_file` conversion cache (`.cosmx_ensure_parquet()`) keys a FOV
+  subset with its FOVs, so it converts only those, unless a whole-file
+  conversion is already cached.
 - Decimal matrices do not stay on `cosmxscan` (integer-only):
   `.cosmx_values_are_integer()` checks the first data row; when an automatic
   choice of `cosmxscan` meets a decimal further down, the reader falls back
