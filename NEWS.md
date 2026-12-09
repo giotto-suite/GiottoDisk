@@ -61,7 +61,8 @@
 - CosMx disk reader: with `fovs`, the `tx_file` conversion keeps only those
   FOVs, under a cache of its own, unless the whole file is already cached.
   Reading 3 of the 108 FOVs of the breast slide caches 68 MB instead of
-  2.6 GB.
+  2.6 GB. When none of the FOVs is in the `tx_file`, it stops and names the
+  file and the FOVs.
 - CosMx disk reader: `create_gobject()` takes the in-memory reader's
   arguments, in the same order, so `createGiottoCosMxObject(backend =)`
   passes them unchanged. Images load through `load_images` /

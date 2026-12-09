@@ -1153,6 +1153,13 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     if (!is.null(fovs)) ds <- dplyr::filter(ds, fov %in% fovs)
     arrow::write_dataset(ds, cache$target,
         format = "parquet", compression = compression, partitioning = "fov")
+    if (!.cosmx_fov_partitioned(cache$target)) {
+        unlink(cache$dir, recursive = TRUE)
+        stop("[cosmx_transcript_disk] no transcripts in ", basename(path),
+             if (!is.null(fovs)) {
+                 paste0(" for fovs ", paste(fovs, collapse = ", "))
+             }, call. = FALSE)
+    }
 
     manifest <- list(
         source = normalizePath(path, winslash = "/", mustWork = FALSE),

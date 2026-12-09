@@ -188,6 +188,21 @@ test_that("load_transcripts restricts to the reader's fovs", {
     expect_equal(nrow(tx), 3L)
 })
 
+test_that("load_transcripts stops when no requested fov is in the tx_file", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    dump <- tempfile("dump_")
+    withr::local_options(giottodisk.artifact_dump = dump)
+    p <- tempfile("cosmx_proj_")
+    dir.create(p)
+    r <- suppressWarnings(importCosMxDisk(d, backend = p, version = "v6",
+        fovs = 99))
+    expect_error(r$load_transcripts(output = "store", verbose = FALSE),
+        "no transcripts in Fixture_tx_file.csv for fovs 99", fixed = TRUE)
+    expect_length(list.files(file.path(dump, "cosmx_cache")), 0L)
+})
+
 test_that("RNA read only as transcripts keeps the cells of the RNA metadata", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
