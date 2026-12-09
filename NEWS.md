@@ -156,6 +156,12 @@
 - `processData(<store>, normParam("library", scalefactor = "median"))`
   scales each cell to the median library size of the cells, as Giotto's
   in-memory methods do (needs a Giotto with the same option).
+- `processData()` takes `zscoreScaleParam` and `defaultScaleParam`, as in
+  memory. The means and standard deviations are computed once and frozen
+  into the store, so a slice reads the values of the whole. Centred values
+  are dense: they are read only as a bounded slice
+  (`storeRead(output = "dgcmatrix")`, capped by option
+  `giottodisk.dense_max`); streaming passes refuse a centred store.
 - AnnData `.h5ad` files are read without python, as building blocks for a
   hand-assembled object: `h5adInput()` streams `X`, `raw/X` or a layer (CSR,
   CSC or dense) into a `parquetExprStore`; `h5adCellMeta()`, `h5adFeatMeta()`,

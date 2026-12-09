@@ -142,6 +142,7 @@ Collate:
     'stream-nmf.R'
     'stream-normalize.R'
     'stream-pca.R'
+    'stream-scale.R'
     'utils-spatial.R'
     'tilework.R'
     'utils-arrow.R'
