@@ -282,7 +282,7 @@ setMethod(
             }
             rna_ids <- if (length(exlist)) {
                 colnames(exlist[[1L]][])
-            } else if (load_protein && isTRUE(load_transcripts)) {
+            } else if (isTRUE(load_transcripts)) {
                 .cosmx_read_cellmeta(metadata_path, character(0L),
                     fovs = fovs_ %none% NULL, cores = cores,
                     verbose = verbose)$cell_ID
@@ -358,23 +358,8 @@ setMethod(
                 }
             }
 
-            # GiottoClass does not check the cells of later expression sets
-            for (ex in c(exlist, plist)) {
-                if (!is.null(keep)) {
-                    ids <- colnames(ex[])
-                    if (!identical(ids, keep)) {
-                        ex[] <- ex[][, match(keep, ids)]
-                    }
-                    if (!identical(colnames(ex[]), keep)) {
-                        stop("[CosMxDiskReader] internal: cells of feat_type '",
-                             ex@feat_type, "' could not be matched to the ",
-                             "selected cells.", call. = FALSE)
-                    }
-                }
-                g <- GiottoClass::setGiotto(g, ex, verbose = FALSE)
-            }
-
-            # transcripts (disk): off by default, the largest object here
+            # transcripts before the expression, as in the in-memory reader:
+            # the first feat_type set becomes the object's default
             if (isTRUE(load_transcripts)) {
                 if (is.null(transcript_path) ||
                     !file.exists(transcript_path)) {
@@ -391,17 +376,35 @@ setMethod(
                 g <- GiottoClass::setGiotto(g, tx_list, verbose = FALSE)
             }
 
+            # GiottoClass does not check the cells of later expression sets
+            for (ex in c(exlist, plist)) {
+                if (!is.null(keep)) {
+                    ids <- colnames(ex[])
+                    if (!identical(ids, keep)) {
+                        ex[] <- ex[][, match(keep, ids)]
+                    }
+                    if (!identical(colnames(ex[]), keep)) {
+                        stop("[CosMxDiskReader] internal: cells of feat_type '",
+                             ex@feat_type, "' could not be matched to the ",
+                             "selected cells.", call. = FALSE)
+                    }
+                }
+                g <- GiottoClass::setGiotto(g, ex, verbose = FALSE)
+            }
+
             # cellmeta, read from the vendor CSV rather than through the
             # parent closure: `cell` is the vendor's GLOBAL id and the only
             # column that joins to the polygons, while `cell_ID` in that same
             # file is the FOV-local integer. Read once, set on both feat_types.
-            rna_ft <- if (length(exlist)) feat_type[[1L]]
+            rna_ft <- if (length(exlist) || isTRUE(load_transcripts)) {
+                feat_type[[1L]]
+            }
             prot_ft <- if (length(plist)) protein_feat_type[[1L]]
             meta_ids <- keep %null% allowed_ids
             fovs_use <- fovs_ %none% NULL
             if (isTRUE(load_cellmeta)) {
                 cx <- NULL
-                if (length(exlist) || !length(plist)) {
+                if (!is.null(rna_ft) || !length(plist)) {
                     cx <- .cosmx_read_cellmeta(metadata_path, meta_cols,
                         ids = meta_ids, fovs = fovs_use, cores = cores,
                         verbose = verbose)
@@ -1043,7 +1046,8 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     version <- tolower(version)
     if (identical(version, "default")) version <- "v6"
 
-    path <- .cosmx_ensure_parquet(path, version = version, verbose = verbose)
+    path <- .cosmx_ensure_parquet(path, fovs = fovs, version = version,
+        verbose = verbose)
 
     GiottoUtils::vmsg("[cosmx_transcript_disk] loading transcripts",
         .v = verbose)
@@ -1092,36 +1096,51 @@ importCosMxDisk <- function(cosmx_dir = NULL,
 # streams it to parquet partitioned by FOV, cached under
 # <getArtifactDumpDir()>/cosmx_cache/<fingerprint>/ (path, size, mtime and
 # versions). manifest.json is written last, so a half-finished conversion is
-# redone.
+# redone. With `fovs`, only those FOVs are converted, under their own
+# fingerprint, unless the whole file is already cached.
 .cosmx_ensure_parquet <- function(path,
+    fovs = NULL,
     version = "v6",
     compression = "zstd",
     verbose = NULL) {
+    fov <- NULL
+    checkmate::assert_integerish(fovs, lower = 0, any.missing = FALSE,
+        min.len = 1L, null.ok = TRUE)
     if (.cosmx_fov_partitioned(path)) return(path)
     is_parquet <- dir.exists(path) ||
         grepl("[.]parquet$", path, ignore.case = TRUE)
     info <- file.info(path)
-    fp <- .hash(list(
+    key <- list(
         path = normalizePath(path, winslash = "/", mustWork = FALSE),
         size = as.numeric(info$size),
         mtime = as.numeric(info$mtime),
         version = tolower(version),
         converter = .cosmx_converter_version
-    ))
-    cache_dir <- file.path(getArtifactDumpDir(), "cosmx_cache", fp)
-    manifest_path <- file.path(cache_dir, "manifest.json")
-    target <- file.path(cache_dir, "transcripts")
+    )
+    cache_of <- function(fp) {
+        d <- file.path(getArtifactDumpDir(), "cosmx_cache", fp)
+        list(dir = d, manifest = file.path(d, "manifest.json"),
+            target = file.path(d, "transcripts"))
+    }
+    is_cached <- function(cache) {
+        file.exists(cache$manifest) && dir.exists(cache$target)
+    }
 
-    if (file.exists(manifest_path) && dir.exists(target)) {
+    cache <- cache_of(.hash(key))
+    if (!is.null(fovs) && !is_cached(cache)) {
+        fovs <- sort(unique(as.integer(fovs)))
+        cache <- cache_of(.hash(c(key, list(fovs = fovs))))
+    }
+    if (is_cached(cache)) {
         GiottoUtils::vmsg("[cosmx_transcript_disk] using cached conversion:",
-            target, .v = verbose)
-        return(target)
+            cache$target, .v = verbose)
+        return(cache$target)
     }
 
     GiottoUtils::vmsg("[cosmx_transcript_disk] converting tx_file to parquet:",
         path, .v = verbose)
-    unlink(target, recursive = TRUE)
-    dir.create(cache_dir, recursive = TRUE, showWarnings = FALSE)
+    unlink(cache$target, recursive = TRUE)
+    dir.create(cache$dir, recursive = TRUE, showWarnings = FALSE)
     ds <- if (is_parquet) {
         arrow::open_dataset(path)
     } else {
@@ -1131,14 +1150,25 @@ importCosMxDisk <- function(cosmx_dir = NULL,
             skip = 1L # the pinned schema replaces the header
         )
     }
-    arrow::write_dataset(ds, target,
+    if (!is.null(fovs)) ds <- dplyr::filter(ds, fov %in% fovs)
+    arrow::write_dataset(ds, cache$target,
         format = "parquet", compression = compression, partitioning = "fov")
+    if (!.cosmx_fov_partitioned(cache$target)) {
+        unlink(cache$dir, recursive = TRUE)
+        stop("[cosmx_transcript_disk] no transcripts in ", basename(path),
+             if (!is.null(fovs)) {
+                 paste0(" for fovs ", paste(fovs, collapse = ", "))
+             }, call. = FALSE)
+    }
 
-    jsonlite::write_json(list(
+    manifest <- list(
         source = normalizePath(path, winslash = "/", mustWork = FALSE),
         version = tolower(version),
         converter = .cosmx_converter_version,
         products = list(transcripts = "transcripts")
-    ), manifest_path, auto_unbox = TRUE, pretty = TRUE)
-    target
+    )
+    if (!is.null(fovs)) manifest$fovs <- I(fovs) # an array even for one FOV
+    jsonlite::write_json(manifest, cache$manifest,
+        auto_unbox = TRUE, pretty = TRUE)
+    cache$target
 }

@@ -15,7 +15,11 @@
 #' @param x `character` path to directory, or a `gDirSource` object.
 #'   When a `gDirSource` is supplied, the dump is set to the vault
 #'   directory (`<x@path>/artifacts/`). When missing, resets to the
-#'   default session temp location.
+#'   default session temp location. `getArtifactDumpDir(x)` with a
+#'   `gDirSource` returns that vault directory without setting the dump,
+#'   for a writer that knows the object it writes for (e.g. Giotto's
+#'   `processImages()` on a disk-backed object); files it writes there are
+#'   registered by [sourceAdopt()] with no file movement.
 #' @param verbose verbosity
 #' @returns artifact dump directory path (invisibly)
 NULL
@@ -41,7 +45,11 @@ setArtifactDumpDir <- function(x, verbose = NULL) {
 
 #' @rdname artifact_dump
 #' @export
-getArtifactDumpDir <- function() {
+getArtifactDumpDir <- function(x) {
+    if (!missing(x) && inherits(x, "gDirSource")) {
+        .gdsrc_check_schema(x@path, site = "[getArtifactDumpDir]")
+        return(.gdsrc_vault_dir(x@path))
+    }
     getOption("giottodisk.artifact_dump", file.path(tempdir(), "gdisk_dump"))
 }
 

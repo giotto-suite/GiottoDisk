@@ -639,7 +639,14 @@ No lock.
   copies, tags or tests containment goes through `.img_source_file()`
   (`@file_path`; the raster's file only when there is none), and
   `snapshotSave()` adopts the `giottoLargeImage`, never its raster. A VRT
-  in the vault is already broken: redo the image, do not repair around it.
+  that points outside the vault (a JPEG-2000 reader VRT under `tempdir()`)
+  is already broken: redo the image, do not repair around it. A VRT written
+  into the vault with its tiles in the same artifact directory (relative
+  paths, e.g. `processImages()` on a disk-backed object) is one artifact.
+- **Vault-resident images**: a writer that knows its object writes into
+  `getArtifactDumpDir(src)`, one directory per image; `sourceAdopt()` (and
+  `snapshotSave()`) then register it in place (uid = first directory under
+  the vault), as for BPCells and HDF5 seeds.
 - **External-path guard**: adoption only proceeds for dump-resident
   paths or when `giottodisk.adopt_external = TRUE`.
 - **Session cache** (`.adopt_session_map`): records old → new path per
@@ -809,6 +816,9 @@ object, since it has no disk representation yet.
   each chunk in R (`storeRead(cosmxScanInput)`) and renumbers the kept rows.
   The polygon CSV is line-filtered in file order into a temporary CSV before
   the conversion (an arrow filter would reorder rows and scatter vertices).
+  The `tx_file` conversion cache (`.cosmx_ensure_parquet()`) keys a FOV
+  subset with its FOVs, so it converts only those, unless a whole-file
+  conversion is already cached.
 - Decimal matrices do not stay on `cosmxscan` (integer-only):
   `.cosmx_values_are_integer()` checks the first data row; when an automatic
   choice of `cosmxscan` meets a decimal further down, the reader falls back

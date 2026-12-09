@@ -117,6 +117,29 @@ setMethod("sourceContains", signature("gDirSource", "giottoLargeImage"),
 })
 
 # FALSE for an in-memory raster (no source file)
+# Vault-resident adoption for an image: a file already under
+# <vault>/<uid>/ gets its manifest entry if it has none (as for BPCells and
+# HDF5 seeds). The uid is the first directory under the vault, so an image
+# made of a VRT with its tiles in a subdirectory is one artifact.
+.gdsrc_register_vault_image <- function(src, f, r, meta = NULL,
+    giottosave = NULL) {
+    vdir <- normalizePath(.gdsrc_vault_dir(src@path), mustWork = FALSE)
+    rel <- substring(normalizePath(f[[1L]], mustWork = FALSE),
+        nchar(vdir) + 2L)
+    uid <- sub("/.*$", "", rel)
+    if (!nzchar(uid) || identical(uid, rel) || !is.null(src[uid])) {
+        return(invisible(FALSE))
+    }
+    .gdsrc_json_add_artifact(src@path,
+        store_type = "IMAGE",
+        uid = uid,
+        hash = fingerprint_data(r),
+        meta = meta,
+        giottosave = giottosave %||% NA_character_
+    )
+    invisible(TRUE)
+}
+
 .gdsrc_in_vault <- function(p, f) {
     f <- normalizePath(f, mustWork = FALSE)
     if (all(!nzchar(f))) return(FALSE)
@@ -243,8 +266,13 @@ setMethod("sourceAdopt", signature("gDirSource", "SpatRaster"),
     f <- normalizePath(terra::sources(r), mustWork = FALSE)
     is_in_memory <- all(!nzchar(f))
 
-    # already in vault -- nothing to do
-    if (.gdsrc_in_vault(p, f)) return(r)
+    # already in vault: written there directly (e.g. through the artifact
+    # dump); register it if it is not yet, no file movement
+    if (.gdsrc_in_vault(p, f)) {
+        .gdsrc_register_vault_image(src, f, r, meta = meta,
+            giottosave = giottosave)
+        return(r)
+    }
     # copying a VRT copies a pointer to the image, not the image
     if (any(grepl("\\.vrt$", f, ignore.case = TRUE))) {
         stop("[sourceAdopt] this SpatRaster is read through a VRT (", f[[1L]],
@@ -302,8 +330,14 @@ setMethod("sourceAdopt", signature("gDirSource", "giottoLargeImage"),
     }
 
     p <- src@path
-    # a VRT in the vault is already broken: the project needs the image redone
-    if (.gdsrc_in_vault(p, f)) return(img)
+    # already in vault: written there directly (e.g. processed images
+    # written as tiles + VRT into their artifact directory); register it if
+    # it is not yet, no file movement
+    if (.gdsrc_in_vault(p, f)) {
+        .gdsrc_register_vault_image(src, f, r, meta = meta,
+            giottosave = giottosave)
+        return(img)
+    }
     if (grepl("\\.vrt$", f, ignore.case = TRUE)) {
         stop("[sourceAdopt] image '", GiottoClass::objName(img),
             "' has a VRT as its @file_path (", f, "). A VRT only points at ",

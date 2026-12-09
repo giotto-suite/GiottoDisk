@@ -166,3 +166,102 @@ describe("snapshotSave with a JPEG-2000 image", {
         expect_false(sourceContains(x$src, out))
     })
 })
+
+# ---- images written straight into the vault ------------------------------
+# A writer that knows its object (Giotto's processImages() on a disk-backed
+# object) writes into getArtifactDumpDir(src), one directory per image;
+# adoption then only registers it (vault-resident adoption).
+
+.vault_tif <- function(src, id = "img_a") {
+    d <- file.path(getArtifactDumpDir(src), id)
+    dir.create(d, recursive = TRUE)
+    r <- terra::rast(nrows = 20, ncols = 30, nlyrs = 2,
+        extent = c(0, 30, 0, 20), vals = seq_len(1200))
+    names(r) <- c("a", "b")
+    f <- file.path(d, "img.tif")
+    terra::writeRaster(r, f, datatype = "INT2U", NAflag = NA)
+    f
+}
+
+.vault_vrt <- function(src, id = "img_tiles") {
+    d <- file.path(getArtifactDumpDir(src), id)
+    dir.create(file.path(d, "img_tiles"), recursive = TRUE)
+    tiles <- vapply(1:2, function(i) {
+        r <- terra::rast(nrows = 10, ncols = 10, nlyrs = 1,
+            extent = c((i - 1) * 10, i * 10, 0, 10), vals = i * (1:100))
+        f <- file.path(d, "img_tiles", sprintf("t_%d.tif", i))
+        terra::writeRaster(r, f, datatype = "INT2U", NAflag = NA)
+        f
+    }, character(1L))
+    v <- file.path(d, "img.vrt")
+    terra::vrt(tiles, filename = v, overwrite = TRUE)
+    v
+}
+
+describe("images written into the vault", {
+    it("getArtifactDumpDir(src) names the vault and sets nothing", {
+        x <- .img_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        before <- getArtifactDumpDir()
+        expect_identical(getArtifactDumpDir(x$src), .gdsrc_vault_dir(x$src@path))
+        expect_identical(getArtifactDumpDir(), before)
+    })
+
+    it("are registered in place by sourceAdopt, once", {
+        x <- .img_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        f <- .vault_tif(x$src)
+        img <- GiottoClass::createGiottoLargeImage(f, name = "a",
+            use_rast_ext = TRUE, verbose = FALSE)
+        expect_true(sourceContains(x$src, img))
+        expect_null(x$src["img_a"])
+
+        out <- sourceAdopt(x$src, img)
+        expect_identical(out@file_path, img@file_path)
+        expect_identical(unlist(x$src["img_a", "store"]), "IMAGE")
+        n <- length(x$src[, "store"])
+        sourceAdopt(x$src, out)
+        expect_length(x$src[, "store"], n)
+    })
+
+    it("treat a VRT and its tiles as one artifact", {
+        x <- .img_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        v <- .vault_vrt(x$src)
+        img <- GiottoClass::createGiottoLargeImage(v, name = "t",
+            use_rast_ext = TRUE, verbose = FALSE)
+        out <- sourceAdopt(x$src, img)
+        expect_identical(out@file_path, img@file_path)
+        expect_identical(unlist(x$src["img_tiles", "store"]), "IMAGE")
+        # tile paths are relative to the VRT: the project can move
+        expect_true(any(grepl('relativeToVRT="1"', readLines(v))))
+    })
+
+    it("survive a snapshot round trip; unsaved ones are pruned", {
+        skip_if_not_installed("GiottoData")
+        x <- .img_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        g <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+        g@source <- x$src
+        kept <- GiottoClass::createGiottoLargeImage(.vault_vrt(x$src, "keep"),
+            name = "kept", use_rast_ext = TRUE, verbose = FALSE)
+        g <- GiottoClass::setGiotto(g, kept, verbose = FALSE)
+        snapshotSave(x$src, g, name = "s1", verbose = FALSE)
+        expect_identical(unlist(x$src["keep", "store"]), "IMAGE")
+
+        # written and registered, but never part of a saved object
+        lost <- sourceAdopt(x$src, GiottoClass::createGiottoLargeImage(
+            .vault_tif(x$src, "lost"), name = "lost", use_rast_ext = TRUE,
+            verbose = FALSE))
+        suppressMessages(sourcePrune(x$src, grace = FALSE))
+        expect_false(dir.exists(file.path(.gdsrc_vault_dir(x$td), "lost")))
+        expect_true(dir.exists(file.path(.gdsrc_vault_dir(x$td), "keep")))
+
+        g2 <- suppressMessages(suppressWarnings(snapshotLoad(x$src)))
+        # (snapshotLoad leaves image pointers to be reconnected)
+        img2 <- GiottoClass::reconnect(
+            GiottoClass::getGiottoImage(g2, name = "kept"))
+        expect_identical(unname(terra::values(img2@raster_object)),
+            unname(terra::values(kept@raster_object)))
+    })
+})

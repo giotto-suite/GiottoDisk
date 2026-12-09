@@ -288,7 +288,9 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         r <- img@raster_object
         if (is.null(r)) next
         if (sourceContains(src, img)) {
-            # Already in the vault (adopted earlier, or converted at ingest).
+            # Already in the vault (adopted earlier, converted at ingest, or
+            # written there directly): register it if it is not yet.
+            .gdsrc_register_vault_image(src, .img_source_file(img), r)
             # Loading rebuilds the raster from @extent, which placement
             # (rescale, spatShift) does not update: record where it is now.
             e <- terra::ext(r)[]

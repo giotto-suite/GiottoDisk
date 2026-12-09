@@ -340,6 +340,40 @@ test_that("RNA loaded only as transcripts takes its cells from the RNA metadata"
     }
 })
 
+test_that("RNA loaded only as transcripts keeps the RNA cell metadata", {
+    .cosmx_p_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    pd <- .mk_cosmx_protein_dir(d)
+    .mk_cosmx_tx(d, n_blank = 10L)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    g <- .cosmx_mo_obj(d, pd, load_expression = FALSE,
+                       load_transcripts = TRUE)$value
+
+    rm <- GiottoClass::pDataDT(g, feat_type = "rna")
+    pm <- GiottoClass::pDataDT(g, feat_type = "protein")
+    rfile <- data.table::fread(file.path(d, "Fixture_metadata_file.csv"))
+    expect_setequal(rm$cell_ID, GiottoClass::spatIDs(g))
+    expect_true(all(c("fov", "Area.um2", "nCount_RNA", "nFeature_RNA") %in%
+                    names(rm)))
+    expect_identical(rm$nCount_RNA,
+                     rfile$nCount_RNA[match(rm$cell_ID, rfile$cell)])
+    expect_false("nCount_RNA" %in% names(pm))
+    expect_identical(pm$fov, rm$fov[match(pm$cell_ID, rm$cell_ID)])
+})
+
+test_that("RNA stays the default feat_type when read only as transcripts", {
+    .cosmx_p_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    pd <- .mk_cosmx_protein_dir(d)
+    .mk_cosmx_tx(d, n_blank = 10L)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    for (as_tx in c(FALSE, TRUE)) {
+        g <- .cosmx_mo_obj(d, pd, load_expression = !as_tx,
+                           load_transcripts = as_tx)$value
+        expect_identical(GiottoClass::activeFeatType(g), "rna")
+    }
+})
+
 test_that("the in-memory and disk readers build the same multiomic object", {
     .cosmx_p_skip()
     skip_if_not("protein_dir" %in% names(formals(Giotto::importCosMx)))
