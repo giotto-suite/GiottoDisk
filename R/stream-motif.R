@@ -27,8 +27,11 @@ setMethod("analyzeData",
             stop("[analyzeData] strata and anchored_on are not supported ",
                 "on a backed network yet", call. = FALSE)
         }
-        if (isTRUE(param$set_seed)) {
-            GiottoUtils::local_seed(seed = param$seed_number)
+        # set_seed = FALSE: a new seed every run, from R's random stream
+        seed <- if (isTRUE(param$set_seed)) {
+            as.integer(param$seed_number)
+        } else {
+            sample.int(.Machine$integer.max, 1L)
         }
         package_check("smotif", repository = "r-universe:drieslab/smotif")
 
@@ -39,7 +42,7 @@ setMethod("analyzeData",
             cell_type = lookup$value,
             size = param$size,
             n_perm = param$n_perm,
-            seed = as.integer(param$seed_number),
+            seed = seed,
             null = param$null,
             ...
         )

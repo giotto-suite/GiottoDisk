@@ -9,6 +9,11 @@
   refuses it. See adr/0027.
 - The `giottodisk.commit_by_rename` option is gone: no filesystem needs it.
 
+## bug fixes
+- Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
+  `set_seed = FALSE` now gives a new seed every run. The seed was always
+  set before, so repeated runs were identical.
+
 # GiottoDisk 0.0.0.8
 
 ## breaking changes
