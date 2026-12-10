@@ -187,6 +187,9 @@
   `load_polygon()`. Requires `Giotto (>= 4.3.6)`.
 
 ## bug fixes
+- Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
+  `set_seed = FALSE` now gives a new seed every run. The seed was always
+  set before, so repeated runs were identical.
 - duckdb and sedona reads of a store filtered by a long ID list are fast
   again. Above 100 IDs the list is registered with the engine instead of
   written into the query, which made every read of the atera polygons,
