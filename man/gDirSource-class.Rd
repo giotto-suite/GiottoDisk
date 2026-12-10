@@ -10,13 +10,14 @@ giotto project directory containing on-disk data artifacts.
 Contained artifacts are tracked via a manifest (the registry) with a
 record per artifact.
 
-Writers queue edits as files in \verb{_pending/}, one file per edit, and a
-read folds them into the registry as its next version. A version is
-published by creating its file only if no other writer created it first,
-so processes sharing a project never overwrite each other's commits, and
-no lock is needed. A record's fields are written once, when it is
-created; its snapshot tags (\code{giottosave}) and dependencies (\code{depends})
-are only ever added to, and dead tags are dropped by \code{\link[=sourcePrune]{sourcePrune()}}.
+Writers queue edits in \verb{_pending/}, one per edit, and a read folds them
+into the registry as its next version. A version is published by renaming
+a complete folder onto its name, which fails if another writer published
+it first, so processes sharing a project never overwrite each other's
+commits, and no lock is needed. A record's fields are written once, when
+it is created; its snapshot tags (\code{giottosave}) and dependencies
+(\code{depends}) are only ever added to, and dead tags are dropped by
+\code{\link[=sourcePrune]{sourcePrune()}}.
 }
 \section{Slots}{
 
@@ -33,12 +34,12 @@ for the \code{gsource} class. The artifact is also assigned an
 
 \section{Directory Structure}{
 \itemize{
-\item \verb{giottodir.<n>.json} - the registry, one file per version; the highest
+\item \verb{registry/<n>} - the registry, one folder per version; the highest
 \code{n} is current and the one below it is kept.
 \item \code{giottodir.json} - stub carrying the project's schema version.
 \item \code{artifacts} - vault directory containing the actual data artifacts
 which are within subdirectories named by their \code{uid}.
-\item \verb{_pending} - directory containing pending edits to the manifest.
+\item \verb{_pending} - pending edits to the manifest, one folder per edit.
 \item \code{giottosave} - one folder per snapshot, \verb{giottosave/<name>.<id>/},
 holding the serialized giotto object (\code{gobject.RDS} or \code{gobject.qs2})
 that references assets controlled by the \code{gDirSource}.

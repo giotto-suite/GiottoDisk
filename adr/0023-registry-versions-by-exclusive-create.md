@@ -3,7 +3,7 @@
 - **Status:** Proposed
 - **Date:** 2026-11-09
 - **Supersedes:** —
-- **Superseded by:** —
+- **Superseded by:** 0027, for the commit by hard link and "Left open"
 
 ## Context
 

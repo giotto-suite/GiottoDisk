@@ -23,9 +23,40 @@
 # giottodir.json itself, no versions, no v3 edit files
 .as_legacy_layout <- function(td, manifest, version) {
     .gdsrc_legacy_write(td, manifest, version = version)
-    unlink(file.path(td, list.files(td, pattern = .GDSRC_REGISTRY_RE)))
+    unlink(file.path(td, .GDSRC_REGISTRY_DIR), recursive = TRUE)
     unlink(list.files(.gdsrc_json_pending_dir(td), pattern = .GDSRC_EDIT_RE,
-        full.names = TRUE))
+        full.names = TRUE), recursive = TRUE)
+}
+
+# turn a current project into schema v3's layout: registry versions and edits
+# as plain files. Callers consolidate first.
+.as_v3_layout <- function(td) {
+    content <- .gdsrc_registry_load(td)$content
+    unlink(file.path(td, .GDSRC_REGISTRY_DIR), recursive = TRUE)
+    unlink(list.files(.gdsrc_json_pending_dir(td), pattern = .GDSRC_EDIT_RE,
+        full.names = TRUE), recursive = TRUE)
+    .gdsrc_v3_write(td, content)
+    .gdsrc_write_stub(td, version = 3L)
+}
+
+# an edit as schema v3 queued it: a file of its own in _pending/
+.v3_edit <- function(td, uid, tag) {
+    d <- .gdsrc_json_pending_dir(td)
+    dir.create(d, showWarnings = FALSE)
+    f <- file.path(d, sprintf("edit_host_1_%s.json", .make_uid(n = 6L)))
+    jsonlite::write_json(list(uid = uid, add = list(giottosave = tag)), f)
+}
+
+# a v3 project: one recorded artifact and one edit queued for it. Callers
+# remove `td`.
+.v3_project <- function() {
+    td <- tempfile("schema_v3_")
+    src <- gDirSource(td)
+    u <- sourceWrite(src, data.frame(a = 1:3))@uid
+    .gdsrc_json_consolidate(td)
+    .as_v3_layout(td)
+    .v3_edit(td, u, "late.abcdefgh")
+    list(td = td, src = src, u = u)
 }
 
 describe("sourceSchema", {
@@ -74,6 +105,17 @@ describe("an outdated project", {
                 "older layout")
         })
         expect_identical(sourceSchema(x$td)$version, 1L)
+    })
+
+    it("in the v3 layout is read by the escape hatch, edits and all", {
+        x <- .v3_project()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        GiottoUtils::gwith_options(list(giottodisk.schema_check = FALSE), {
+            expect_warning(reg <- .gdsrc_json_read(x$td, consolidate = TRUE),
+                "schema_check")
+        })
+        expect_identical(reg$content[[x$u]]$giottosave, "late.abcdefgh")
+        expect_identical(sourceSchema(x$td)$version, 3L)
     })
 
     it("written by a newer GiottoDisk is refused too", {
@@ -135,14 +177,14 @@ describe("sourceUpdate", {
             .snap_tag(x$td, "qc"), "late.abcdefgh"))), file.path(d, paste0(x$a, ".json")))
 
         sourceUpdate(x$td)
-        expect_identical(sourceSchema(x$td)$version, 3L)
+        expect_identical(sourceSchema(x$td)$version, .GDSRC_SCHEMA_VERSION)
         expect_length(.gdsrc_registry_versions(x$td), 1L)
         expect_setequal(x$src[x$a, "giottosave"],
             c(.snap_tag(x$td, "qc"), "late.abcdefgh"))
         expect_length(list.files(d, pattern = "^[^e].*\\.json$"), 0L)
         # giottodir.json keeps only the stamp that turns older versions away
         stub <- .json_read(.gdsrc_json_path(x$td))
-        expect_identical(stub$header$versions$manifest, 3L)
+        expect_identical(stub$header$versions$manifest, .GDSRC_SCHEMA_VERSION)
         expect_length(stub$content, 0L)
     })
 
@@ -156,8 +198,53 @@ describe("sourceUpdate", {
         expect_error(sourcePrune(x$src), "sourceUpdate")
 
         sourceUpdate(x$td)
-        expect_identical(sourceSchema(x$td)$version, 3L)
+        expect_identical(sourceSchema(x$td)$version, .GDSRC_SCHEMA_VERSION)
         expect_identical(x$src[x$b, "giottosave"], .snap_tag(x$td, "old"))
+    })
+
+    it("moves a v3 registry into folders, with its pending edits", {
+        x <- .v3_project()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        expect_identical(sourceSchema(x$td)$version, 3L)
+        expect_error(sourcePrune(x$src), "sourceUpdate")
+
+        sourceUpdate(x$td)
+        expect_identical(sourceSchema(x$td)$version, .GDSRC_SCHEMA_VERSION)
+        expect_identical(x$src[x$u, "giottosave"], "late.abcdefgh")
+        expect_length(.gdsrc_v3_versions(x$td), 0L)
+        expect_length(list.files(.gdsrc_json_pending_dir(x$td),
+            pattern = "\\.json$"), 0L)
+    })
+
+    it("finishes a v3 -> v4 upgrade interrupted before its version", {
+        x <- .v3_project()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        .gdsrc_write_stub(x$td, version = 4L) # stamped, not moved
+        expect_identical(sourceSchema(x$td)$version, 3L)
+        expect_error(sourcePrune(x$src), "sourceUpdate")
+
+        sourceUpdate(x$td)
+        expect_identical(sourceSchema(x$td)$version, 4L)
+        expect_identical(x$src[x$u, "giottosave"], "late.abcdefgh")
+    })
+
+    it("finishes a v3 -> v4 upgrade interrupted after its version", {
+        x <- .v3_project()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        v3 <- c(list.files(x$td, pattern = .GDSRC_V3_REGISTRY_RE,
+            full.names = TRUE), list.files(.gdsrc_json_pending_dir(x$td),
+            pattern = .GDSRC_V3_EDIT_RE, full.names = TRUE))
+        keep <- file.path(tempfile("v3_files_"), basename(v3))
+        dir.create(dirname(keep[1]))
+        file.copy(v3, keep)
+        sourceUpdate(x$td)
+        file.copy(keep, v3) # as if the run stopped before removing them
+
+        expect_identical(sourceSchema(x$td)$version, 4L)
+        expect_error(.gdsrc_json_consolidate(x$td), "older GiottoDisk")
+        sourceUpdate(x$td)
+        expect_length(.gdsrc_v3_versions(x$td), 0L)
+        expect_identical(x$src[x$u, "giottosave"], "late.abcdefgh")
     })
 
     it("leaves a current project alone", {
