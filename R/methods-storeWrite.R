@@ -30,6 +30,20 @@ NULL
     if (nrow(x) == 0L) stop("[storeWrite] nrow = 0. No values to write.")
 }
 
+# Per-axis factors a write bakes into the coordinates. A scale and not an
+# affine: ingest applies only the vendor's units and axis direction, and
+# anything more (registration) stays a lazy transform.
+.write_xy_scale <- function(scale = c(1, 1), flip_vertical = FALSE) {
+    checkmate::assert_numeric(scale, min.len = 1L, max.len = 2L,
+        finite = TRUE, any.missing = FALSE)
+    if (any(scale == 0)) {
+        stop("[storeWrite] `scale` cannot be 0", call. = FALSE)
+    }
+    scale <- rep_len(as.numeric(scale), 2L)
+    if (isTRUE(flip_vertical)) scale[2L] <- -scale[2L]
+    scale
+}
+
 
 # * general ####
 
@@ -439,6 +453,9 @@ setMethod(
 #'   and plots the adaptive tile layout with record counts, then returns the
 #'   `freeTilePlan` invisibly without writing for inspection. This can then be
 #'   passed to `tiles` to skip tile planning.
+#' @param scale `numeric` of length 1 or 2. Factors the x and y coordinates
+#'   are multiplied by as they are written, e.g. pixels to microns. With
+#'   `flip_vertical`, y is negated as well.
 #' @param write_param named `list` (optional). Additional params to pass to the
 #' writing function.
 #' @param ... additional params to pass to `tileApply`
@@ -598,6 +615,7 @@ setMethod(
         split_geom_fmt = "poly_%d",
         split_geom_sourcename = NULL,
         flip_vertical = FALSE,
+        scale = c(1, 1),
         write_param = list(),
         verbose = NULL,
         ...
@@ -606,6 +624,7 @@ setMethod(
             .is_debug = TRUE,
             "[storeWrite] parquetGeomTileStore,parquetStore"
         )
+        scale <- .write_xy_scale(scale, flip_vertical)
         type <- match.arg(type, choices = c("points", "polygons"))
         geom_param <- list(
             id_col = id_col,
@@ -620,22 +639,27 @@ setMethod(
             return(NULL)
         }
 
-        # Bake a vertical flip (`sdimy = -sdimy`) into the output by
-        # wrapping the input's read_fun. Safe here because the input
-        # parquetStore already has `row_index` baked in.
-        # `local()` captures the original read_fun before reassignment
-        # to avoid recursion through the new binding.
-        if (isTRUE(flip_vertical)) {
+        # Bake the scale (with any vertical flip folded in) into the output
+        # by wrapping the input's read_fun. It has to sit in the read_fun:
+        # the tile crop runs on the read_fun's output, before `@ops`, so a
+        # coordinate op would plan tiles in one space and crop in another.
+        # Safe here because the input parquetStore already has `row_index`
+        # baked in. `local()` captures the original read_fun before
+        # reassignment to avoid recursion through the new binding.
+        if (any(scale != 1)) {
             data@read_fun <- local({
                 orig_rf <- data@read_fun
-                sdy <- sdimy
+                sdx <- rlang::sym(sdimx)
+                sdy <- rlang::sym(sdimy)
+                fx <- scale[[1L]]
+                fy <- scale[[2L]]
                 function(x, schema = NULL) {
                     orig_rf(x, schema = schema) |>
-                        dplyr::mutate(!!rlang::sym(sdy) := -!!rlang::sym(sdy))
+                        dplyr::mutate(!!sdx := !!sdx * fx, !!sdy := !!sdy * fy)
                 }
             })
             a <- storeRead(data) # refresh lazy query so the extent
-                                 # scan below reflects flipped values
+                                 # scan below reflects scaled values
         }
 
         envelope <- type != "points"

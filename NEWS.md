@@ -9,6 +9,10 @@
   refuses it. See adr/0027.
 - The `giottodisk.commit_by_rename` option is gone: no filesystem needs it.
 
+## new features
+- `storeWrite()` to a `parquetGeomTileStore` takes `scale`, per-axis factors
+  multiplied into the coordinates as they are written.
+
 ## bug fixes
 - Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
   `set_seed = FALSE` now gives a new seed every run. The seed was always

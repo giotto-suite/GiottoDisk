@@ -44,6 +44,7 @@ cosmxTxInput <- function(path) {
 #' @noRd
 .cosmx_tx_fov_worker <- function(files, group, plan, root, uid,
     window_rows, buffer_rows, compression, dropcols = character(0L),
+    scale = c(1, 1),
     sdimx = "x_global_px", sdimy = "y_global_px", id_col = "target") {
     sub <- plan[plan$tile == group, , drop = FALSE]
     n <- attr(plan, "rows")[[group]]
@@ -64,8 +65,8 @@ cosmxTxInput <- function(path) {
     smp <- lapply(seq(1L, nrow(groups), by = step), function(r) {
         readers[[groups[r, 1L]]]$ReadRowGroup(groups[r, 2L], ixy)
     })
-    sx <- unlist(lapply(smp, function(t) as.vector(t[[sdimx]])))
-    sy <- unlist(lapply(smp, function(t) as.vector(t[[sdimy]])))
+    sx <- unlist(lapply(smp, function(t) as.vector(t[[sdimx]]))) * scale[1L]
+    sy <- unlist(lapply(smp, function(t) as.vector(t[[sdimy]]))) * scale[2L]
     sp <- .quantile_split(sx, sy, sub$s[1L])
     bounds <- .quantile_bounds(sp, c(min(sx), max(sx), min(sy), max(sy)))
     rm(smp, sx, sy)
@@ -108,8 +109,8 @@ cosmxTxInput <- function(path) {
     }
 
     route <- function(tbl) {
-        x <- as.vector(tbl[[sdimx]])
-        y <- as.vector(tbl[[sdimy]])
+        x <- as.vector(tbl[[sdimx]]) * scale[1L]
+        y <- as.vector(tbl[[sdimy]]) * scale[2L]
         key <- .quantile_slot(sp, x, y)
         # group rows by tile: one reorder, then zero-copy slices
         o <- order(key, na.last = NA)
@@ -164,9 +165,10 @@ setMethod(
     function(store, data, threshold = NULL, fovs = NULL,
         workers = .par_workers(), window_rows = NULL, buffer_rows = NULL,
         compression = .parquet_compression(), dropcols = character(0L),
-        verbose = NULL, ...) {
+        scale = c(1, 1), verbose = NULL, ...) {
         vmsg(.is_debug = TRUE,
             "[storeWrite] parquetGeomTileStore,cosmxTxInput")
+        scale <- .write_xy_scale(scale)
         # parquet reads hang with fewer than 2 arrow IO threads
         io <- arrow::io_thread_count()
         if (io < 2L) {
@@ -194,7 +196,7 @@ setMethod(
             .cosmx_tx_fov_worker(files[[group]], group, plan, root,
                 store@uid, window_rows = sz$window_rows,
                 buffer_rows = sz$buffer_rows, compression = compression,
-                dropcols = as.character(dropcols))
+                dropcols = as.character(dropcols), scale = scale)
         }
         res <- if (.Platform$OS.type == "unix") {
             .mclapply_fresh(groups, run_one, sz$workers)
