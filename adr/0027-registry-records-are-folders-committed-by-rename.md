@@ -24,15 +24,18 @@ Measured on macOS, 2026-12-09: eight processes renaming staged folders onto
 the same 300 names gave exactly one winner per name, with the winner's
 content, on exFAT, FAT32 and APFS; hard links failed on exFAT and FAT32. The
 registry tests and the two-process tagging race pass with the project on
-exFAT and FAT32. Windows was not tested.
+exFAT and FAT32. On Windows (CI, NTFS and exFAT) the same race of four
+processes over 100 names gave one winner per name.
 
 ## Decision
 
-Every registry key, a version `giottodir.<n>` or an edit
+Every registry key, a version `registry/<n>` or an edit
 `_pending/edit_<host>_<pid>_<id>`, is a folder holding one file,
 `record.json`. A record is staged complete in `_tmp/` and renamed onto its
-key; it is removed by renaming it into `_tmp/` first. This is schema v4. Hard
-links and `giottodisk.commit_by_rename` are gone.
+key; it is removed by renaming it into `_tmp/` first. Versions live in
+`registry/`, not beside the stub as `giottodir.<n>`, where they read as
+versions of `giottodir.json`. This is schema v4. Hard links and
+`giottodisk.commit_by_rename` are gone.
 
 ## Consequences
 
@@ -40,7 +43,7 @@ links and `giottodisk.commit_by_rename` are gone.
   exFAT. A name appears only with its content, so the `base` chain 0023 left
   open is not needed.
 - Every writer of a project must use the same mechanism: a writer creating
-  `giottodir.5.json` and one creating `giottodir.5/` both succeed. Schema v4
+  `giottodir.5.json` and one creating `registry/5/` both succeed. Schema v4
   keeps v3 writers out. Never choose the mechanism per machine or per
   filesystem.
 - A rename onto an *empty* folder succeeds (POSIX, and Windows with POSIX

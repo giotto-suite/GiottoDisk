@@ -45,7 +45,7 @@ setClass("gsource",
 #' 
 #' # Directory Structure
 #' 
-#' * `giottodir.<n>` - the registry, one folder per version; the highest
+#' * `registry/<n>` - the registry, one folder per version; the highest
 #' `n` is current and the one below it is kept.
 #' * `giottodir.json` - stub carrying the project's schema version.
 #' * `artifacts` - vault directory containing the actual data artifacts
@@ -176,7 +176,7 @@ resolveSource <- function(path) {
 #' @title Giotto Directory JSON
 #' @description
 #' Internal utilities for reading and editing the [gDirSource] registry
-#' (`giottodir.<n>`).
+#' (`registry/<n>`).
 #' @keywords internal
 NULL
 
@@ -184,7 +184,7 @@ NULL
 
 # p is giotto directory. `giottodir.json` is a stub carrying only the schema
 # version, so a GiottoDisk that predates the current schema refuses the
-# project; the registry itself is giottodir.<n> (adr/0023, adr/0027).
+# project; the registry itself is in registry/ (adr/0023, adr/0027).
 .gdsrc_json_path <- function(p) {
     file.path(p, "giottodir.json")
 }
@@ -363,23 +363,25 @@ NULL
 
 ## registry versions ####
 
-# The registry is a series of whole records, giottodir.<n>. A commit creates
+# The registry is a series of whole records, registry/<n>. A commit creates
 # version n + 1 only if that name is free: of writers that read version n,
 # one commits and the others re-read and retry. A reader takes the highest
 # number whose header agrees with its name. Two versions are kept
 # (adr/0023).
 
-.GDSRC_REGISTRY_RE <- "^giottodir\\.([0-9]{8,})$"
+.GDSRC_REGISTRY_DIR <- "registry"
+.GDSRC_REGISTRY_RE <- "^[0-9]{8,}$"
 .GDSRC_COMMIT_ATTEMPTS <- 50L
 
 .gdsrc_registry_key <- function(n) {
-    sprintf("giottodir.%08d", as.integer(n))
+    file.path(.GDSRC_REGISTRY_DIR, sprintf("%08d", as.integer(n)))
 }
 
 # version numbers on disk, ascending
 .gdsrc_registry_versions <- function(p) {
-    f <- .gdsrc_store_list(p, pattern = .GDSRC_REGISTRY_RE)
-    sort(as.integer(sub(.GDSRC_REGISTRY_RE, "\\1", f)))
+    f <- .gdsrc_store_list(p, .GDSRC_REGISTRY_DIR,
+        pattern = .GDSRC_REGISTRY_RE)
+    sort(as.integer(f))
 }
 
 # Version n, or NULL when it cannot be read or its header disagrees with its
@@ -405,7 +407,7 @@ NULL
             }
         }
     }
-    stop("[gDirSource] no readable registry (giottodir.<n>) in:\n  ", p,
+    stop("[gDirSource] no readable registry (registry/<n>) in:\n  ", p,
         call. = FALSE)
 }
 
@@ -514,8 +516,7 @@ NULL
     .json_atomic_write(list(
         header = .gdsrc_json_header(version),
         content = structure(list(), names = character()),
-        note = paste("The registry is the giottodir.<n> beside this file",
-            "with the highest n.")
+        note = "The registry is registry/<n>, the highest n."
     ), .gdsrc_json_path(p), temp_file = .gdsrc_tmpfile(p))
 }
 

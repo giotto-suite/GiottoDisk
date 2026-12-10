@@ -587,7 +587,7 @@ design choices follow from this:
 
 ```
 <project_dir>/
-  giottodir.<n>/       # registry of all tracked artifacts, one folder per version
+  registry/<n>/        # registry of all tracked artifacts, one folder per version
   giottodir.json       # stub carrying the schema version
   artifacts/<uid>/data # vault — artifact subdirs named by uid
   _pending/            # queued registry edits, one folder per edit
@@ -600,7 +600,7 @@ design choices follow from this:
 
 Artifacts are written via `sourceWrite()`: allocate uid → write → hash → queue
 pending edit. A read folds pending edits into the registry as its next version,
-`giottodir.<n+1>/`, published by renaming a complete folder onto that name; the
+`registry/<n+1>/`, published by renaming a complete folder onto that name; the
 rename fails if another writer published that version first, since a folder
 holding a file is never replaced, and the loser reads again and retries. No
 lock is involved (adr/0023, adr/0027).

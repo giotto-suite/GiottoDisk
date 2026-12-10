@@ -132,8 +132,9 @@ describe("commits", {
         x <- .reg_src()
         on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
         u <- sourceWrite(x$src, data.frame(a = 1))@uid
-        Sys.chmod(x$td, "555")
-        on.exit(Sys.chmod(x$td, "755"), add = TRUE, after = FALSE)
+        ro <- c(x$td, file.path(x$td, .GDSRC_REGISTRY_DIR))
+        Sys.chmod(ro, "555")
+        on.exit(Sys.chmod(ro, "755"), add = TRUE, after = FALSE)
         reg <- .gdsrc_json_read(x$td, consolidate = TRUE)
         expect_true(u %in% names(reg$content))
         expect_identical(.gdsrc_registry_versions(x$td), 1L)
@@ -193,7 +194,7 @@ describe("commits", {
             sourceWrite(x$src, data.frame(a = i))
             .gdsrc_json_consolidate(x$td)
         }
-        expect_true(.gdsrc_registry_key(1L) %in% moved)
+        expect_true(basename(.gdsrc_registry_key(1L)) %in% moved)
         expect_identical(.gdsrc_registry_versions(x$td), 2:3)
         expect_length(list.files(file.path(x$td, .GDSRC_TMP_DIR)), 0L)
     })

@@ -23,8 +23,7 @@
 # giottodir.json itself, no versions, no v3 edit files
 .as_legacy_layout <- function(td, manifest, version) {
     .gdsrc_legacy_write(td, manifest, version = version)
-    unlink(file.path(td, list.files(td, pattern = .GDSRC_REGISTRY_RE)),
-        recursive = TRUE)
+    unlink(file.path(td, .GDSRC_REGISTRY_DIR), recursive = TRUE)
     unlink(list.files(.gdsrc_json_pending_dir(td), pattern = .GDSRC_EDIT_RE,
         full.names = TRUE), recursive = TRUE)
 }
@@ -33,8 +32,7 @@
 # as plain files. Callers consolidate first.
 .as_v3_layout <- function(td) {
     content <- .gdsrc_registry_load(td)$content
-    unlink(file.path(td, list.files(td, pattern = .GDSRC_REGISTRY_RE)),
-        recursive = TRUE)
+    unlink(file.path(td, .GDSRC_REGISTRY_DIR), recursive = TRUE)
     unlink(list.files(.gdsrc_json_pending_dir(td), pattern = .GDSRC_EDIT_RE,
         full.names = TRUE), recursive = TRUE)
     .gdsrc_v3_write(td, content)

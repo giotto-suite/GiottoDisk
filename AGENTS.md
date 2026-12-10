@@ -601,7 +601,7 @@ rationale (manifest design, dump lifecycle, multi-analysis guarantees).
 
 ```
 <project_dir>/
-  giottodir.<n>/       # registry, one folder per version (highest current, two kept)
+  registry/<n>/        # registry, one folder per version (highest current, two kept)
   giottodir.json       # stub: schema version only
   artifacts/<uid>/...  # vault
   _pending/            # queued registry edits, one folder per edit
@@ -617,7 +617,7 @@ rationale (manifest design, dump lifecycle, multi-analysis guarantees).
 
 Manifest access: `src["uid"]`, `src["uid", "field"]`, `src[, "field"]`,
 `as.data.frame(src)`. Reads fold pending edits into the next registry version
-(adr/0023): commit = rename a complete folder onto `giottodir.<top+1>`, which
+(adr/0023): commit = rename a complete folder onto `registry/<top+1>`, which
 fails if another writer got there first (a folder holding a file is never
 replaced, adr/0027); the loser re-reads and retries. No lock.
 

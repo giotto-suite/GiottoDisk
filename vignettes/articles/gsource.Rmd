@@ -73,7 +73,7 @@ g <- snapshotLoad(src2, "qc_pass")
 
 ```
 <project_dir>/
-  giottodir.<n>/       # manifest of all tracked artifacts, one folder per version
+  registry/<n>/        # manifest of all tracked artifacts, one folder per version
   giottodir.json       # stub carrying the layout version
   artifacts/<uid>/...  # vault — each artifact gets its own uid-named subdir
   _pending/            # queued manifest edits, one folder per edit

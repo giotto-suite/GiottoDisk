@@ -34,7 +34,7 @@ for the \code{gsource} class. The artifact is also assigned an
 
 \section{Directory Structure}{
 \itemize{
-\item \verb{giottodir.<n>} - the registry, one folder per version; the highest
+\item \verb{registry/<n>} - the registry, one folder per version; the highest
 \code{n} is current and the one below it is kept.
 \item \code{giottodir.json} - stub carrying the project's schema version.
 \item \code{artifacts} - vault directory containing the actual data artifacts

@@ -1,8 +1,9 @@
 # GiottoDisk 0.0.0.9
 
 ## breaking changes
-- Project directories move to schema v4: each manifest version and pending
-  edit is a folder, published by rename instead of hard link. Several
+- Project directories move to schema v4: manifest versions move to
+  `registry/`, and each version and pending edit is a folder, published by
+  rename instead of hard link. Several
   processes can now share a project on FAT and exFAT drives too. Run
   `sourceUpdate()` on an existing project; afterwards an older GiottoDisk
   refuses it. See adr/0027.
