@@ -261,9 +261,14 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 .ss_gdsrc_register_external_expr <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
     data_list <- gobject[["expression"]]
+    h5_list <- list()
     for (x_i in data_list) {
         mat <- x_i[]
-        if (!inherits(mat, "IterableMatrix") && is.null(.h5_seed(mat))) next
+        if (!is.null(.h5_seed(mat))) {
+            h5_list <- c(h5_list, list(x_i))
+            next
+        }
+        if (!inherits(mat, "IterableMatrix")) next
         if (sourceContains(src, mat)) next
 
         vmsg(.v = verbose, sprintf(
@@ -275,7 +280,46 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         x_i[] <- mat
         gobject <- GiottoClass::setGiotto(gobject, x_i, verbose = FALSE)
     }
-    gobject
+    .ss_gdsrc_register_external_h5(gobject, h5_list,
+        giottosave = giottosave, verbose = verbose)
+}
+
+# HDF5-backed expression, adopted together: matrices reading one file (two
+# datasets of it, or one dataset under different delayed ops) are all
+# re-pointed, then set at once, since initialising the object with one set
+# checks the others, still reading the moved file. Vault-resident files
+# (setArtifactDumpDir(src)) are registered here too: sourceContains() is
+# TRUE for them, so they are not skipped on it. If setting fails, the files
+# go back, leaving the caller's object reading them.
+.ss_gdsrc_register_external_h5 <- function(gobject, expr_list, giottosave,
+    verbose = NULL) {
+    if (!length(expr_list)) return(gobject)
+    src <- gobject@source
+    for (x_i in expr_list) {
+        if (sourceContains(src, x_i[])) next
+        vmsg(.v = verbose, sprintf(
+            "[GiottoDisk] adopting external matrix '%s'",
+            GiottoClass::objName(x_i)
+        ))
+    }
+    mats <- .h5_adopt(src, lapply(expr_list, function(x_i) x_i[]),
+        giottosave = giottosave)
+    moved <- attr(mats, "moved")
+    changed <- list()
+    for (i in seq_along(expr_list)) {
+        if (identical(mats[[i]], expr_list[[i]][])) next
+        x_i <- expr_list[[i]]
+        x_i[] <- mats[[i]]
+        changed <- c(changed, list(x_i))
+    }
+    if (!length(changed)) return(gobject)
+    # set together and initialise once, as sourceWrite(gDirSource, giotto)
+    # re-attaches: initialising after each would check the others' files
+    withCallingHandlers({
+        gobject <- GiottoClass::setGiotto(gobject, changed,
+            initialize = FALSE, verbose = FALSE)
+        methods::initialize(gobject)
+    }, error = function(e) .h5_unadopt(moved))
 }
 
 .ss_gdsrc_register_external_images <- function(gobject, giottosave,
@@ -337,15 +381,12 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 # artifact. Vault images are artifacts/<uid>/<file>.
 .ss_gdsrc_detect_uid_images <- function(gobject) {
     src <- gobject@source
-    prefix <- paste0(normalizePath(.gdsrc_vault_dir(src@path),
-        mustWork = FALSE), "/")
     uids <- character()
     for (img in gobject[["images"]]) {
         if (!inherits(img, "giottoLargeImage")) next
         if (!inherits(img@raster_object, "SpatRaster") ||
             !sourceContains(src, img)) next
-        f <- normalizePath(.img_source_file(img), mustWork = FALSE)
-        uids <- c(uids, sub("/.*$", "", substring(f, nchar(prefix) + 1L)))
+        uids <- c(uids, .gdsrc_vault_uid(src@path, .img_source_file(img)))
     }
     unique(uids)
 }
@@ -550,10 +591,6 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
             function(d) .hash(BPCells::open_matrix_dir(d)),
             FUN.VALUE = character(1L)
         )
-    } else if (!is.null(seed <- .h5_seed(mat))) {
-        # an HDF5Array, also under delayed ops (t(), dimnames): hash its
-        # dataset (HDF5Array has no name() accessor; the seed holds it)
-        .h5_hash(seed)
     } else if (inherits(mat, "unionParquetStore") ||
                inherits(mat, "unionParquetExprStore")) {
         unlist(lapply(mat@stores, .ss_hash_expr_base))
@@ -594,11 +631,16 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 #     of them onto a single arbitrary uid — wrong uids get tagged or none
 #     at all.
 #
-#   * IterableMatrix / HDF5Array don't carry a stable identity slot
-#     (BPCells assigns uid by manifest registration, not on the matrix
-#     handle). `.ss_hash_expr_base` digests S4 backends with real path /
-#     dim slots there, so hash matching is content-discriminating and
-#     stable across re-opens — keep the hash path for them.
+#   * IterableMatrix doesn't carry a stable identity slot (BPCells assigns
+#     uid by manifest registration, not on the matrix handle).
+#     `.ss_hash_expr_base` digests S4 backends with real path / dim slots
+#     there, so hash matching is content-discriminating and stable across
+#     re-opens — keep the hash path for them.
+#
+#   * HDF5-backed matrices (HDF5Array, also under delayed ops) are matched by
+#     vault path, as images are: the record is per file, its uid the file's
+#     vault directory, so a snapshot reading any dataset of a file protects
+#     the file.
 .ss_gdsrc_detect_uid_matrices <- function(gobject, manifest) {
     tracked_classes <- c("IterableMatrix", "HDF5Array",
                          "parquetExprStore", "unionParquetExprStore")
@@ -611,13 +653,20 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     mat_list <- mat_list[is_tracked_class]
     if (length(mat_list) == 0L) return(c())
 
-    # Split between direct-uid (parquetExprStore family) and hash-match
-    # (BPCells / HDF5Array) — see header comment.
+    # Split between direct-uid (parquetExprStore family, HDF5 by vault path)
+    # and hash-match (BPCells) — see header comment.
     direct_uids <- character(0L)
     hash_mats   <- list()
+    src <- gobject@source
     for (x in mat_list) {
         m <- x[]
-        if (inherits(m, c("parquetExprStore", "unionParquetExprStore"))) {
+        if (!is.null(seed <- .h5_seed(m))) {
+            if (.any_adopt_in_vault(src, seed$file)) {
+                uid <- .gdsrc_vault_uid(src@path, seed$file)
+                # only a registered file: tagging creates no record
+                if (uid %in% manifest$uid) direct_uids <- c(direct_uids, uid)
+            }
+        } else if (inherits(m, c("parquetExprStore", "unionParquetExprStore"))) {
             direct_uids <- c(direct_uids, .ss_store_uids(m))
         } else {
             hash_mats <- c(hash_mats, list(m))
@@ -625,7 +674,8 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     }
 
     hash_uids <- character(0L)
-    if (length(hash_mats) > 0L) {
+    # an empty manifest has no hash column
+    if (length(hash_mats) > 0L && "hash" %in% names(manifest)) {
         protected_hash <- unlist(lapply(hash_mats, .ss_hash_expr_base))
         manifest_dedup <- manifest[!duplicated(hash)]
         hash_uids <- manifest_dedup[hash %in% protected_hash, uid]

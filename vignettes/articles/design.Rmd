@@ -716,7 +716,10 @@ environments where jobs end but project directories survive).
 **Vault-resident adoption**: when the dump is the vault, `sourceAdopt` detects
 the path is already vault-resident, extracts the uid via
 `basename(dirname(path))`, checks `src[uid]`, and writes a manifest entry if
-missing — no file movement.
+missing — no file movement. An HDF5 file takes the first path component under
+the vault as its uid (`.gdsrc_vault_uid()`), so a file written straight into
+the vault (`<vault>/emb.h5`) is an artifact of its own; `snapshotSave`
+registers it and tags it by that uid.
 
 **Default `tempdir()` dump**: session-scoped, cleaned by the OS on session end.
 Suitable for local interactive use. Unadopted artifacts are lost if the session

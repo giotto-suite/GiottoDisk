@@ -201,6 +201,20 @@
 ## bug fixes
 - `snapshotSave()` no longer fails on HDF5Array expression: its hash
   called `HDF5Array::name()`, which does not exist.
+- HDF5-backed expression is adopted per file: an HDF5 file is one artifact,
+  whatever number of its datasets, or of delayed ops on one dataset, the
+  object reads. Its matrices are all re-pointed before the object is set,
+  so two expression values on one file no longer stop the save with the
+  file already moved ("giotto initialize file ... does not exist"); if
+  adoption fails, the files go back and the caller's object still reads
+  them. The record is tagged by the uid of the file's vault folder, as for
+  images, so a snapshot reading any dataset of the file protects it from
+  `sourcePrune()` (it was matched by a per-dataset, path-dependent hash, and
+  a snapshot reading another dataset than the first adopted left the file
+  unprotected).
+- With `setArtifactDumpDir(src)`, `snapshotSave()` registers and tags an
+  HDF5 file written into the vault instead of stopping with "Object 'hash'
+  not found amongst []".
 - duckdb and sedona reads of a store filtered by a long ID list are fast
   again. Above 100 IDs the list is registered with the engine instead of
   written into the query, which made every read of the atera polygons,

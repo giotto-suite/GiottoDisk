@@ -12,6 +12,10 @@ NULL
 .adopt_session_reset <- function() {
     rm(list = ls(.adopt_session_map), envir = .adopt_session_map)
 }
+.adopt_session_forget <- function(old_path) {
+    rm(list = intersect(old_path, ls(.adopt_session_map)),
+        envir = .adopt_session_map)
+}
 
 # HDF5-backed DelayedArray primitives ####
 
@@ -41,8 +45,77 @@ NULL
     })
 }
 
-.h5_hash <- function(seed) {
-    .hash(HDF5Array::HDF5Array(seed$file, seed$name))
+# One record per HDF5 file, however many datasets in it are read: the
+# hash covers the file's layout (datasets, types, dims), not its path, so it
+# stays the same when the file moves into the vault.
+.h5_hash <- function(file) {
+    .hash(rhdf5::h5ls(file))
+}
+
+# Adopt the HDF5 files behind `mats` (a list of HDF5-backed matrices) into
+# the vault of `src`, and return `mats` re-pointed at them. A file is an
+# artifact: it moves once however many of `mats` read it (two datasets in
+# one file, or a dataset under different delayed ops), and is registered
+# once, under the uid of its vault directory. One already in the vault (the
+# dump is the vault, setArtifactDumpDir(src)) is registered where it is.
+# Every matrix is re-pointed before any record is written; if a move or a
+# re-point fails, the files moved go back, so the caller's matrices still
+# read them where they were. The result's "moved" attribute (old paths named
+# by new) is for a caller that can fail after this returns: .h5_unadopt().
+.h5_adopt <- function(src, mats, meta = NULL, giottosave = NULL) {
+    files <- vapply(mats, function(m) .h5_seed(m)$file, character(1L))
+    moved <- character()
+    to_register <- character() # file paths, named by uid
+    done <- FALSE
+    on.exit(if (!done) .h5_unadopt(moved), add = TRUE)
+    for (f in unique(files)) {
+        if (.any_adopt_in_vault(src, f)) {
+            uid <- .gdsrc_vault_uid(src@path, f)
+            if (is.null(src[uid])) to_register[uid] <- f
+            next
+        }
+        to <- .adopt_session_lookup(f)
+        if (is.null(to)) {
+            if (!.any_adopt_external_ok(f)) next
+            # <vault>/<uid>/data, where sourceWrite() puts its own h5 stores
+            to <- .gdsrc_allocate_artifact_dir(src@path, create = TRUE)
+            uid <- names(to)
+            to <- unname(to)
+            .move_path(f, to)
+            moved[to] <- f
+            .adopt_session_record(f, to)
+            to_register[uid] <- to
+        }
+        for (i in which(files == f)) mats[[i]] <- .h5_repoint(mats[[i]], to)
+    }
+    to_register <- to_register[!duplicated(names(to_register))]
+    for (uid in names(to_register)) {
+        .gdsrc_json_add_artifact(src@path,
+            store_type = "h5ArrayStore", uid = uid,
+            hash = .h5_hash(to_register[[uid]]), meta = meta,
+            giottosave = giottosave %||% NA_character_)
+    }
+    done <- TRUE
+    attr(mats, "moved") <- moved
+    mats
+}
+
+# Put back the HDF5 files .h5_adopt() moved (`moved`: old paths named by
+# new), removing the vault directories allocated for them. A record already
+# written for one stays: untagged, or tagged by a snapshot that never
+# appeared, sourcePrune() drops it.
+.h5_unadopt <- function(moved) {
+    for (to in names(moved)) {
+        tryCatch({
+            .move_path(to, moved[[to]])
+            unlink(dirname(to), recursive = TRUE, force = TRUE)
+            .adopt_session_forget(moved[[to]])
+        }, error = function(e) {
+            warning("[sourceAdopt] could not move ", to, " back to ",
+                moved[[to]], ": ", conditionMessage(e), call. = FALSE)
+        })
+    }
+    invisible(moved)
 }
 
 # IterableMatrix leaf traversal primitives ####
@@ -429,40 +502,26 @@ setMethod("sourceAdopt", signature("gDirSource", "ANY"),
             )
             leaf
         })
-    } else if (!is.null(seed <- .h5_seed(store))) {
+    } else if (!is.null(.h5_seed(store))) {
         # an HDF5-backed matrix (e.g. an image embedding written with
         # h5_file): its file moves into an artifact directory of its own
-        old_path <- seed$file
-        if (.any_adopt_in_vault(src, old_path)) {
-            uid <- basename(dirname(old_path))
-            if (is.null(src[uid])) {
-                .gdsrc_json_add_artifact(src@path,
-                    store_type = "h5ArrayStore", uid = uid,
-                    hash = .h5_hash(seed), meta = meta,
-                    giottosave = giottosave %||% NA_character_)
-            }
-            return(store)
-        }
-        if (!is.null(cached <- .adopt_session_lookup(old_path))) {
-            return(.h5_repoint(store, cached))
-        }
-        if (!.any_adopt_external_ok(old_path)) return(store)
-        # <vault>/<uid>/data, where sourceWrite() puts its own h5 stores
-        new_path <- .gdsrc_allocate_artifact_dir(src@path, create = TRUE)
-        uid <- names(new_path)
-        new_path <- unname(new_path)
-        .move_path(old_path, new_path)
-        .adopt_session_record(old_path, new_path)
-        store <- .h5_repoint(store, new_path)
-        .gdsrc_json_add_artifact(src@path,
-            store_type = "h5ArrayStore", uid = uid,
-            hash = .h5_hash(list(file = new_path, name = seed$name)),
-            meta = meta, giottosave = giottosave %||% NA_character_)
-        store
+        .h5_adopt(src, list(store), meta = meta,
+            giottosave = giottosave)[[1L]]
     } else {
         stop("[sourceAdopt] no method for class: ", class(store), call. = FALSE)
     }
 })
+
+# The uid of the vault artifact holding `f`, a path inside the vault of
+# project `p`: the first path component under the vault. An adopted or
+# written artifact is <vault>/<uid>/..., so this is its uid; a file written
+# straight into the vault (setArtifactDumpDir(src)) is <vault>/<name> and
+# is an artifact of its own, `name`.
+.gdsrc_vault_uid <- function(p, f) {
+    prefix <- paste0(normalizePath(.gdsrc_vault_dir(p), mustWork = FALSE), "/")
+    f <- normalizePath(f, mustWork = FALSE)
+    sub("/.*$", "", substring(f, nchar(prefix) + 1L))
+}
 
 .any_adopt_in_vault <- function(src, path) {
     vdir <- .gdsrc_vault_dir(src@path)
