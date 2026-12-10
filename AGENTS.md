@@ -626,13 +626,19 @@ No lock.
 - **`sourceContains` dispatch**: uid-based for `fileStore`; path-prefix
   for `SpatRaster`; path-prefix over `@file_path` (`.img_source_file()`)
   for `giottoLargeImage`; all-substores for union; path-prefix over
-  `.im_leaf_dirs(x)` for `IterableMatrix` (ANY fallback).
+  `.im_leaf_dirs(x)` for `IterableMatrix`, over the seed file
+  (`.h5_seed(x)`) for HDF5-backed `DelayedArray` (ANY fallback).
 - **`sourceAdopt` dispatch**: `fileStore` preserves `@uid` + moves
   files; `SpatRaster` fresh uid (`file.copy` on-disk, COG write
   in-memory, error on a VRT source); `giottoLargeImage` copies
   `@file_path` then `reconnect()`s (no `@file_path`: adopts the raster;
   a `.vrt` `@file_path` outside the vault errors); union delegates per substore;
-  `IterableMatrix` walks leaves via `.im_map_leaves(x, f)`.
+  `IterableMatrix` walks leaves via `.im_map_leaves(x, f)`; HDF5-backed
+  matrices go through `.h5_adopt(src, mats)`, per file: a file is one
+  artifact, moved and registered once, every matrix on it re-pointed
+  before any record is written, moved files put back on failure.
+  `snapshotSave()` passes all of an object's HDF5 matrices at once and
+  sets them together (`setGiotto(list, initialize = FALSE)`).
 - **Images: `@file_path` is the image, never `terra::sources()`.** A
   JPEG-2000 image is read through a VRT under `tempdir()` (GiottoClass
   adr/0005), so `sources()` names a pointer, not the image. Image code that
@@ -648,12 +654,14 @@ No lock.
   `snapshotSave` via `.adopt_session_reset()`.
 - **Vault-resident unregistered**: when `setArtifactDumpDir(src)` is
   active, artifacts land in the vault directly. `sourceAdopt` extracts
-  uid via `basename(dirname(path))`, checks `src[uid]`, writes the
-  manifest entry if missing — no file movement.
+  uid via `basename(dirname(path))` (BPCells) or `.gdsrc_vault_uid()`, the
+  first path component under the vault (HDF5), checks `src[uid]`, writes
+  the manifest entry if missing — no file movement. `snapshotSave` reaches
+  this for HDF5 (it does not skip HDF5 matrices on `sourceContains`).
 - **`snapshotSave` lifecycle**: session-reset → mint the tag
   (`<name>.<id>`, new every save) → adopt external images / matrices /
   stores, tagging what they adopt → queue tags for every referenced vault
-  artifact (uid for stores, hash for BPCells/HDF5, vault path for images) →
+  artifact (uid for stores, hash for BPCells, vault path for images and HDF5 files) →
   set `@versions$snapshot` to the new tag, the old value(s) being `parents` →
   write via a staging folder (object, manifest, history, `snapshot.json`) →
   drop older snapshots of the name. Tags are queued before the folder
