@@ -1,0 +1,56 @@
+# The filesystem behaviour registry commits rely on (adr/0027), on systems and
+# filesystems the package tests do not otherwise reach.
+name: registry-rename
+
+on:
+  pull_request:
+    paths:
+      - "R/class-gsource.R"
+      - ".github/scripts/rename-race.R"
+      - ".github/workflows/registry-rename.yml"
+  workflow_dispatch:
+
+jobs:
+  race:
+    name: ${{ matrix.os }} ${{ matrix.fs }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, fs: NTFS }
+          - { os: windows-latest, fs: exFAT }
+          - { os: macos-latest, fs: APFS }
+          - { os: macos-latest, fs: exFAT }
+          - { os: ubuntu-latest, fs: ext4 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+
+      - name: exFAT volume (Windows)
+        if: runner.os == 'Windows' && matrix.fs == 'exFAT'
+        shell: pwsh
+        run: |
+          $vhd = Join-Path $env:RUNNER_TEMP "race.vhdx"
+          $script = Join-Path $env:RUNNER_TEMP "diskpart.txt"
+          @(
+            "create vdisk file=`"$vhd`" maximum=512 type=expandable",
+            "select vdisk file=`"$vhd`"",
+            "attach vdisk",
+            "create partition primary",
+            "format fs=exfat quick label=RACE",
+            "assign letter=R"
+          ) | Set-Content -Encoding ascii $script
+          diskpart /s $script
+          "RACE_DIR=R:\race" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: exFAT volume (macOS)
+        if: runner.os == 'macOS' && matrix.fs == 'exFAT'
+        run: |
+          hdiutil create -size 512m -fs ExFAT -volname RACE "$RUNNER_TEMP/race.dmg"
+          hdiutil attach -nobrowse -mountpoint "$RUNNER_TEMP/race" "$RUNNER_TEMP/race.dmg"
+          echo "RACE_DIR=$RUNNER_TEMP/race/d" >> "$GITHUB_ENV"
+
+      - name: Race
+        run: Rscript .github/scripts/rename-race.R

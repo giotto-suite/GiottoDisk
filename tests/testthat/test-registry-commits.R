@@ -1,4 +1,4 @@
-# The registry (adr/0023): versioned files committed only if the version is
+# The registry (adr/0023, adr/0027): versions committed only if the version is
 # still free, edits that create a record or add tags and nothing else, and
 # writers that lose a race retrying instead of overwriting each other.
 
@@ -116,7 +116,9 @@ describe("commits", {
         on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
         u <- sourceWrite(x$src, data.frame(a = 1))@uid
         .gdsrc_json_consolidate(x$td)
-        writeLines("{\"header\":", file.path(x$td, .gdsrc_registry_key(2L)))
+        cut <- file.path(x$td, .gdsrc_registry_key(2L))
+        dir.create(cut)
+        writeLines("{\"header\":", file.path(cut, .GDSRC_RECORD_FILE))
         expect_identical(.gdsrc_registry_load(x$td)$n, 1L)
         # the edit file is still there, so the next read restores the record
         reg <- .gdsrc_json_consolidate(x$td)
@@ -130,23 +132,71 @@ describe("commits", {
         x <- .reg_src()
         on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
         u <- sourceWrite(x$src, data.frame(a = 1))@uid
-        Sys.chmod(x$td, "555")
-        on.exit(Sys.chmod(x$td, "755"), add = TRUE, after = FALSE)
+        ro <- c(x$td, file.path(x$td, .GDSRC_REGISTRY_DIR))
+        Sys.chmod(ro, "555")
+        on.exit(Sys.chmod(ro, "755"), add = TRUE, after = FALSE)
         reg <- .gdsrc_json_read(x$td, consolidate = TRUE)
         expect_true(u %in% names(reg$content))
         expect_identical(.gdsrc_registry_versions(x$td), 1L)
     })
 
-    it("explain a filesystem without hard links, or rename when told to", {
+    it("never put a version over one another writer published first", {
+        x <- .reg_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        a <- sourceWrite(x$src, data.frame(a = 1))@uid
+        b <- NULL
+        # the other writer commits after this one checked the name is free, so
+        # the filesystem refusing a rename onto a full folder is what stops it
+        GiottoUtils::gwith_options(list(giottodisk.test_hook =
+            .interleave("publish", function() {
+                b <<- sourceWrite(x$src, data.frame(b = 1))@uid
+                .gdsrc_json_consolidate(x$td)
+            })
+        ), {
+            reg <- .gdsrc_json_consolidate(x$td)
+        })
+        expect_setequal(names(reg$content), c(a, b))
+        expect_identical(reg$n, 2L)
+        expect_length(list.files(file.path(x$td, .GDSRC_TMP_DIR)), 0L)
+    })
+
+    it("count a rename reported as failed after it went through", {
+        x <- .reg_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        u <- sourceWrite(x$src, data.frame(a = 1))@uid
+        # as NFS can answer a retried rename
+        local_mocked_bindings(.gdsrc_rename = function(from, to) {
+            file.rename(from, to)
+            FALSE
+        })
+        reg <- .gdsrc_json_consolidate(x$td)
+        expect_identical(reg$n, 2L)
+        expect_true(u %in% names(reg$content))
+    })
+
+    it("explain a rename the filesystem refuses outright", {
         x <- .reg_src()
         on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
         sourceWrite(x$src, data.frame(a = 1))
-        local_mocked_bindings(.gdsrc_link = function(from, to) FALSE)
-        expect_error(.gdsrc_json_consolidate(x$td), "hard links")
-        GiottoUtils::gwith_options(list(giottodisk.commit_by_rename = TRUE), {
-            reg <- .gdsrc_json_consolidate(x$td)
+        local_mocked_bindings(.gdsrc_rename = function(from, to) FALSE)
+        expect_error(.gdsrc_json_consolidate(x$td), "could not move")
+    })
+
+    it("move a version out of its name before removing it", {
+        x <- .reg_src()
+        on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
+        moved <- character()
+        local_mocked_bindings(.gdsrc_rename = function(from, to) {
+            moved <<- c(moved, basename(from))
+            file.rename(from, to)
         })
-        expect_length(reg$content, 1L)
+        for (i in 1:2) {
+            sourceWrite(x$src, data.frame(a = i))
+            .gdsrc_json_consolidate(x$td)
+        }
+        expect_true(basename(.gdsrc_registry_key(1L)) %in% moved)
+        expect_identical(.gdsrc_registry_versions(x$td), 2:3)
+        expect_length(list.files(file.path(x$td, .GDSRC_TMP_DIR)), 0L)
     })
 
     it("by two processes tagging one artifact lose no tags", {
