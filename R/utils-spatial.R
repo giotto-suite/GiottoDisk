@@ -355,7 +355,7 @@
     ext(affine(terra::as.polygons(e), aff))
 }
 
-# xy (n x 2) through an affine2d, pre-multiply convention as affine2d stores it
+# pre-multiply convention, as affine2d stores it
 .affine_xy <- function(xy, aff) {
     m <- aff@affine
     xy <- xy %*% t(m[seq(2L), seq(2L)])
@@ -381,7 +381,9 @@
                 "tibble" = {
                     if (all(c("x_index", "y_index") %in% names(result))) {
                         xy <- .affine_xy(
-                            as.matrix(result[, c("x_index", "y_index")]), aff)
+                            as.matrix(result[, c("x_index", "y_index")]),
+                            aff
+                        )
                         result$x_index <- xy[, 1L]
                         result$y_index <- xy[, 2L]
                     }
@@ -389,10 +391,12 @@
                 },
                 "vertex_dt" = {
                     xy <- .affine_xy(cbind(result$x, result$y), aff)
-                    result$x <- xy[, 1L]
-                    result$y <- xy[, 2L]
+                    data.table::set(result, j = c("x", "y"),
+                                    value = list(xy[, 1L], xy[, 2L]))
                     result
-                }
+                },
+                stop("[storeRead] no transform for output '", output, "'",
+                     call. = FALSE)
             )
         }
     }

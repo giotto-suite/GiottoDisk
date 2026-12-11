@@ -170,17 +170,26 @@ test_that("micron = TRUE scales polygons, cell centers and transcripts", {
                                       return_giottoPolygon = FALSE)
     pu <- GiottoClass::getPolygonInfo(gu, polygon_name = "cell",
                                       return_giottoPolygon = FALSE)
+    expect_length(pu@post_ops, 0L)
     expect_equal(as.vector(ext(pu)), 0.12028 * as.vector(ext(pp)))
     vp <- data.table::as.data.table(pp, geom = "XY")
     vu <- data.table::as.data.table(pu, geom = "XY")
     expect_equal(nrow(vu), nrow(vp))
     expect_equal(range(vu$y), 0.12028 * range(vp$y))
+    # the fixture cells are 20 x 20 px squares
+    au <- terra::expanse(pu)
+    au <- au[[which(vapply(au, is.numeric, logical(1L)))[[1L]]]]
+    expect_equal(au, rep(400 * 0.12028^2, length(au)))
 
-    tx <- storeRead(reader(TRUE)$load_transcripts(output = "store",
-                                                  verbose = FALSE),
-                    output = "tibble")
+    r <- reader(TRUE)
+    st <- r$load_transcripts(output = "store", verbose = FALSE)
+    expect_length(st@post_ops, 0L)
+    tx <- storeRead(st, output = "tibble")
     expect_setequal(tx[tx$cell == "c_1_2_1", ]$y_index,
                     0.12028 * c(99990, 100000))
+    tx <- storeRead(r$load_transcripts(micron = FALSE, output = "store",
+                                       verbose = FALSE), output = "tibble")
+    expect_setequal(tx[tx$cell == "c_1_2_1", ]$y_index, c(99990, 100000))
 })
 
 test_that("the tx_file is converted to parquet once and reused", {

@@ -262,6 +262,12 @@ test_that("affine: every output reads the matrix pre-multiplied", {
         tolerance = 1e-9)
 })
 
+test_that("a pending transform stops on an output it has no case for", {
+    s <- rescale(make_grid_pts(), fx = 2)
+    expect_error(.apply_post_ops(data.frame(), s@post_ops, "arrow"),
+        "no transform for output 'arrow'", fixed = TRUE)
+})
+
 test_that("snapshots saved before GiottoClass 0.8.0 keep pending transforms", {
     s <- spin(make_grid_pts(), 30)
     aff <- .pgeom_pending_transform(s)
