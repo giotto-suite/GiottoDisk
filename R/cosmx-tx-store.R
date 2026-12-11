@@ -48,6 +48,8 @@ cosmxTxInput <- function(path) {
     sdimx = "x_global_px", sdimy = "y_global_px", id_col = "target") {
     sub <- plan[plan$tile == group, , drop = FALSE]
     n <- attr(plan, "rows")[[group]]
+    # no multiply on an axis left as is
+    scale_axis <- function(v, f) if (f == 1) v else v * f
     fov <- suppressWarnings(as.integer(sub("^fov=", "", group)))
     readers <- lapply(files, arrow::ParquetFileReader$create)
     groups <- do.call(rbind, lapply(seq_along(readers), function(f) {
@@ -65,8 +67,10 @@ cosmxTxInput <- function(path) {
     smp <- lapply(seq(1L, nrow(groups), by = step), function(r) {
         readers[[groups[r, 1L]]]$ReadRowGroup(groups[r, 2L], ixy)
     })
-    sx <- unlist(lapply(smp, function(t) as.vector(t[[sdimx]]))) * scale[1L]
-    sy <- unlist(lapply(smp, function(t) as.vector(t[[sdimy]]))) * scale[2L]
+    sx <- scale_axis(unlist(lapply(smp, function(t) as.vector(t[[sdimx]]))),
+        scale[1L])
+    sy <- scale_axis(unlist(lapply(smp, function(t) as.vector(t[[sdimy]]))),
+        scale[2L])
     sp <- .quantile_split(sx, sy, sub$s[1L])
     bounds <- .quantile_bounds(sp, c(min(sx), max(sx), min(sy), max(sy)))
     rm(smp, sx, sy)
@@ -109,8 +113,8 @@ cosmxTxInput <- function(path) {
     }
 
     route <- function(tbl) {
-        x <- as.vector(tbl[[sdimx]]) * scale[1L]
-        y <- as.vector(tbl[[sdimy]]) * scale[2L]
+        x <- scale_axis(as.vector(tbl[[sdimx]]), scale[1L])
+        y <- scale_axis(as.vector(tbl[[sdimy]]), scale[2L])
         key <- .quantile_slot(sp, x, y)
         # group rows by tile: one reorder, then zero-copy slices
         o <- order(key, na.last = NA)
