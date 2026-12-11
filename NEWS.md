@@ -172,16 +172,14 @@
 - `processData(<store>, normParam("library", scalefactor = "median"))`
   scales each cell to the median library size of the cells, as Giotto's
   in-memory methods do (needs a Giotto with the same option).
-- AnnData `.h5ad` files are read without python, as building blocks for a
-  hand-assembled object: `h5adInput()` streams `X`, `raw/X` or a layer (CSR,
-  CSC or dense) into a `parquetExprStore`; `h5adCellMeta()`, `h5adFeatMeta()`,
-  `h5adSpatLocs()` and `h5adDimReds()` return the obs, var, spatial and
-  dimension-reduction subobjects; `h5adNetworks()` streams the graphs named in
-  `uns` (scanpy `neighbors`, squidpy `spatial_neighbors`) into
-  `parquetEdgeStore`s via `h5adEdgeInput()`. A kNN keeps the distances as
-  `distance` and the connectivities as `weight`. Needs hdf5r (Suggests).
-  `importH5adDisk()` wires these into a reader whose `create_gobject()`
-  attaches them all.
+- AnnData `.h5ad` inputs, without python: `h5adInput()` streams `X`,
+  `raw/X` or a layer (CSR, CSC or dense) into a `parquetExprStore`, and
+  `h5adEdgeInput()` streams obsp graphs into a `parquetEdgeStore`. A graph
+  with distances is weighted as Giotto weights its own networks,
+  `1 / (1 + distance)` for kNN and `1 / distance` for spatial; the file's
+  connectivities are kept as a separate `connectivity` column. Needs hdf5r
+  (Suggests). Converting a whole AnnData object is GiottoConnect's
+  `anndataToGiotto()`, which uses these inputs for GiottoDisk targets.
 - `importVisiumDisk()` reads standard Visium Space Ranger `outs` directories
   into a project: the feature-barcode matrix (mtx directory or `.h5`) is
   written as a store; spot locations, spot metadata, the image and the
