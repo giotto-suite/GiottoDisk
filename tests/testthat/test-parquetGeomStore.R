@@ -142,3 +142,27 @@ test_that("parquetGeomTileStore: split_geom IDs unique and tile-tagged", {
     # cell_poly_id preserves the pre-split cell_ids
     expect_setequal(unique(tbl$cell_poly_id), c("c1", "c2"))
 })
+
+test_that("parquetGeomTileStore: scale and flip_vertical are baked at write", {
+    dt <- data.table::data.table(
+        cell_id = rep(c("c1", "c2"), each = 4L),
+        vertex_x = c(0, 1, 1, 0, 10, 12, 12, 10),
+        vertex_y = c(0, 0, 1, 1, 5, 5, 7, 7)
+    )
+    ps <- parquetStore() |> storeWrite(dt)
+    pgts <- parquetGeomTileStore() |> storeWrite(
+        ps,
+        type = "polygons",
+        id_col = "cell_id", sdimx = "vertex_x", sdimy = "vertex_y",
+        scale = c(2, 3), flip_vertical = TRUE
+    )
+    # nothing pending: geom, x_index / y_index and SQL all read the same
+    expect_length(pgts@post_ops, 0L)
+    sv <- storeRead(pgts, output = "terra")
+    expect_equal(unname(as.vector(terra::ext(sv))), c(0, 24, -21, 0))
+    expect_equal(sort(terra::expanse(sv, transform = FALSE)), c(6, 24))
+    tbl <- storeRead(pgts, output = "tibble")
+    tbl <- tbl[order(tbl$poly_ID), ]
+    expect_equal(tbl$x_index, c(1, 22))
+    expect_equal(tbl$y_index, c(-1.5, -18))
+})

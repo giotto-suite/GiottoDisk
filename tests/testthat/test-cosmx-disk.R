@@ -126,6 +126,23 @@ test_that("transcript coordinates and vendor cell assignment are kept", {
     expect_true("Membrane" %in% tx$CellComp)
 })
 
+test_that("the transcript writer bakes `scale` into the coordinates", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    p <- tempfile("cosmx_proj_")
+    dir.create(p)
+    r <- suppressWarnings(importCosMxDisk(d, backend = p, version = "v6"))
+    st <- r$load_transcripts(output = "store", scale = c(0.5, 0.25),
+                             verbose = FALSE)
+    expect_length(st@post_ops, 0L)
+    tx <- storeRead(st, output = "tibble")
+    hit <- tx[tx$cell == "c_1_2_1", ]
+    expect_setequal(hit$x_index, 0.5 * 5100)
+    expect_setequal(hit$y_index, 0.25 * c(99990, 100000))
+})
+
 test_that("the tx_file is converted to parquet once and reused", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
