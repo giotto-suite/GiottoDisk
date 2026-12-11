@@ -649,13 +649,15 @@ setMethod(
         if (any(scale != 1)) {
             data@read_fun <- local({
                 orig_rf <- data@read_fun
-                sdx <- rlang::sym(sdimx)
-                sdy <- rlang::sym(sdimy)
-                fx <- scale[[1L]]
-                fy <- scale[[2L]]
+                # only the axes that change: a flip alone touches only y,
+                # as the flip-only wrap did
+                keep <- scale != 1
+                exprs <- Map(
+                    function(col, f) rlang::expr(!!rlang::sym(col) * !!f),
+                    c(sdimx, sdimy)[keep], scale[keep]
+                )
                 function(x, schema = NULL) {
-                    orig_rf(x, schema = schema) |>
-                        dplyr::mutate(!!sdx := !!sdx * fx, !!sdy := !!sdy * fy)
+                    dplyr::mutate(orig_rf(x, schema = schema), !!!exprs)
                 }
             })
             a <- storeRead(data) # refresh lazy query so the extent

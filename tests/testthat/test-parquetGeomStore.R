@@ -166,3 +166,22 @@ test_that("parquetGeomTileStore: scale and flip_vertical are baked at write", {
     expect_equal(tbl$x_index, c(1, 22))
     expect_equal(tbl$y_index, c(-1.5, -18))
 })
+
+test_that("parquetGeomTileStore: flip_vertical alone leaves x as written", {
+    dt <- data.table::data.table(
+        cell_id = rep(c("c1", "c2"), each = 4L),
+        vertex_x = c(0, 1, 1, 0, 10, 12, 12, 10),
+        vertex_y = c(0, 0, 1, 1, 5, 5, 7, 7)
+    )
+    ps <- parquetStore() |> storeWrite(dt)
+    pgts <- parquetGeomTileStore() |> storeWrite(
+        ps,
+        type = "polygons",
+        id_col = "cell_id", sdimx = "vertex_x", sdimy = "vertex_y",
+        flip_vertical = TRUE
+    )
+    tbl <- storeRead(pgts, output = "tibble")
+    tbl <- tbl[order(tbl$poly_ID), ]
+    expect_equal(tbl$x_index, c(0.5, 11))
+    expect_equal(tbl$y_index, c(-0.5, -6))
+})
