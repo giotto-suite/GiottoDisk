@@ -140,6 +140,8 @@ setMethod(
             calc_centroids = TRUE,
             keep_ids = NULL,
             expr_ids = keep_ids,
+            micron = obj@micron,
+            px2um = obj@px2um,
             output = c("giottoPolygon", "store"),
             verbose = NULL,
             ...
@@ -151,6 +153,8 @@ setMethod(
                 part_col = part_col,
                 flip_vertical = flip_vertical,
                 fovs = fovs_ %none% NULL,
+                micron = micron,
+                px2um = px2um,
                 keep_ids = keep_ids,
                 expr_ids = expr_ids,
                 output = output,
@@ -160,14 +164,15 @@ setMethod(
         }
         obj@calls$load_polys <- poly_fun
 
-        # transcripts (disk override); `col_classes`, `micron` and `px2um`
-        # have no disk counterpart, as for the polygons
+        # transcripts (disk override); `col_classes` has no disk counterpart
         tx_fun <- function(
             path = .tx_path,
             feat_type = c("rna", "negprobes"),
             split_keyword = list("NegPrb"),
             dropcols = c(),
             cores = GiottoUtils::determine_cores(),
+            micron = obj@micron,
+            px2um = obj@px2um,
             output = c("giottoPoints", "store"),
             verbose = NULL,
             ...
@@ -177,6 +182,8 @@ setMethod(
                 gsource = gsrc,
                 version = obj@version,
                 fovs = fovs_ %none% NULL,
+                micron = micron,
+                px2um = px2um,
                 feat_type = feat_type,
                 split_keyword = split_keyword,
                 dropcols = dropcols,
@@ -851,6 +858,9 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     fovs = NULL,
     keep_ids = NULL,
     expr_ids = keep_ids,
+    micron = FALSE,
+    px2um = 0.12028,
+    scale = c(1, 1),
     output = c("giottoPolygon", "store"),
     read_fun = NULL,
     verbose = NULL,
@@ -956,6 +966,7 @@ importCosMxDisk <- function(cosmx_dir = NULL,
         group_col = "cell",
         part_col = part_col,
         flip_vertical = isTRUE(flip_vertical),
+        scale = scale * (if (isTRUE(micron)) px2um else 1),
         verbose = verbose,
         ...
     )
@@ -1029,6 +1040,9 @@ importCosMxDisk <- function(cosmx_dir = NULL,
     split_keyword = list("^Negative", "^SystemControl"),
     dropcols = c(),
     cores = GiottoUtils::determine_cores(),
+    micron = FALSE,
+    px2um = 0.12028,
+    scale = c(1, 1),
     output = c("giottoPoints", "store"),
     verbose = NULL,
     ...
@@ -1057,6 +1071,7 @@ importCosMxDisk <- function(cosmx_dir = NULL,
         fovs = if (!is.null(fovs)) as.integer(fovs),
         dropcols = as.character(dropcols),
         workers = cores,
+        scale = scale * (if (isTRUE(micron)) px2um else 1),
         verbose = verbose,
         ...
     )

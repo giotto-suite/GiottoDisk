@@ -17,6 +17,16 @@
 - Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
   `set_seed = FALSE` now gives a new seed every run. The seed was always
   set before, so repeated runs were identical.
+- `importCosMxDisk(micron = TRUE)` and `createGiottoCosMxObject(micron = TRUE,
+  backend =)` write the polygons, cell centers and transcripts in microns
+  (`px2um`, 0.12028 by default), as the images already were. `micron` and
+  `px2um` were ignored, so a CosMx object stayed in pixels with its images in
+  microns. `load_polys()` and `load_transcripts()` take `micron` and `px2um`
+  per call.
+- `storeRead(output = "vertex_dt")` and `as.data.table(geom = "XY")` apply a
+  pending transform. They returned `NULL` for a geometry store after
+  `rescale()`, `spatShift()`, `flip()` or `affine()`, so polygon plots of a
+  transformed disk object stopped.
 
 # GiottoDisk 0.0.0.8
 
