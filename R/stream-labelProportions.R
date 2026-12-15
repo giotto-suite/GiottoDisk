@@ -10,12 +10,12 @@ NULL
 #
 #   1. Symmetrize edges (`.edge_symmetrise()`, utils-edge.R) — two scans,
 #      no materialization of the doubled edge set.
-#   2. Add self edges from the nodes sidecar (gated by alpha).
+#   2. Add self edges, one per node (gated by alpha).
 #   3. Translate the labels DT (cell_ID, label) to int-ID space via the
-#      sidecar (`.edge_vertex_lookup()`).
+#      node IDs (`.edge_vertex_lookup()`).
 #   4. Join (`.edge_join_vertex()`) + group_by + summarise lazily in arrow.
 #   5. Collect (small: groups × labels), back-translate group integer IDs
-#      to character cell_IDs via sidecar, compute proportions, dcast.
+#      to character cell_IDs, compute proportions, dcast.
 #
 # Carries a unified weight column `w` throughout:
 #  - native edge weight if @weight column exists and param$weights = TRUE
@@ -60,14 +60,14 @@ setMethod("analyzeData",
             sym_edges <- dplyr::union_all(sym_edges, .edge_self_loops(x, alpha))
         }
 
-        # Translate labels DT to int-ID space via the sidecar (small).
+        # Translate labels DT to int-ID space through the node IDs.
         # labels: cell_ID + labels_col character columns.
         labels_dt <- data.table::as.data.table(labels)
         lookup <- .edge_vertex_lookup(x,
             stats::setNames(labels_dt[[labels_col]], labels_dt$cell_ID))
         if (length(lookup$int_id) == 0L) {
             stop("[analyzeData(parquetEdgeStore, labelProportionsParam)] ",
-                 "labels DT had zero overlap with the network's node sidecar.",
+                 "labels DT had zero overlap with the network's nodes.",
                  call. = FALSE)
         }
 
@@ -87,11 +87,8 @@ setMethod("analyzeData",
 
         # Back-translate group integer IDs to character cell_IDs.
         used_groups <- unique(counts_dt$group)
-        group_map <- .edge_nodes(x) |>
-            dplyr::filter(int_id %in% !!used_groups) |>
-            dplyr::select(int_id, node_id) |>
-            dplyr::collect() |>
-            data.table::as.data.table()
+        group_map <- data.table::data.table(int_id = used_groups,
+            node_id = .edge_node_ids(x, used_groups))
         counts_dt <- merge(counts_dt, group_map,
             by.x = "group", by.y = "int_id")
         counts_dt[, group := node_id]

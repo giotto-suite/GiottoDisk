@@ -14,9 +14,8 @@ Virtual parent of \link[=edgeDTInput-class]{edgeDTInput}, \link[=igraphInput-cla
 
 \item{\code{weight_col,distance_col}}{character or NULL. Optional attr cols.}
 
-\item{\code{node_meta}}{data.frame or NULL. Optional per-node metadata
-joined into the sidecar at write time. Must have a \code{node_id}
-column matching the input's vertex IDs.}
+\item{\code{node_ids}}{character or NULL. The full node set, kept so nodes
+without edges survive the write. NULL takes the edges' endpoints.}
 }}
 
 \seealso{

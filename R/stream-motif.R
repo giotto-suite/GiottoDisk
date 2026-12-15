@@ -8,9 +8,9 @@ NULL
 # store is never read into an igraph. Whether smotif runs that stream in R or
 # hands it to its Rust backend is smotif's decision, not this package's.
 #
-# The node sidecar is this method's concern only. Labels arrive named by node
-# ID (Giotto names them by spatIDs()); the sidecar turns them into a label per
-# int_id, and only that lookup crosses with the edge stream. The engine takes
+# The node IDs are this method's concern only. Labels arrive named by node
+# ID (Giotto names them by spatIDs()); the store's IDs turn them into a label
+# per int_id, and only that lookup crosses with the edge stream. The engine takes
 # its node set from the edges it receives, so a pending subset decides which
 # cells are in the network and the lookup may cover more than that.
 

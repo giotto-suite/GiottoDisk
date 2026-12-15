@@ -4,15 +4,14 @@
 \alias{parquetEdgeStore-class}
 \title{Parquet Edge Store (streaming)}
 \description{
-S4 class for \strong{disk-backed networks} stored as long-format Apache
-Parquet. Carries a node-ID sidecar parquet for char<->int translation
-so the in-memory class footprint stays bounded regardless of vertex
-count.
+S4 class for \strong{disk-backed cell networks} stored as long-format Apache
+Parquet. Edges name their nodes by integer; \verb{@node_ids} holds the node
+IDs in that order, as \link[=parquetExprStore-class]{parquetExprStore} holds \verb{@cell_ids}.
 
 Edge schema (locked):\tabular{lll}{
    Column \tab Type \tab Meaning \cr
-   \code{from_id} \tab int32/64 \tab node int ID; canonical sort key \cr
-   \code{to_id} \tab int32/64 \tab node int ID \cr
+   \code{from_id} \tab int32 \tab node int ID; canonical sort key \cr
+   \code{to_id} \tab int32 \tab node int ID \cr
    \code{weight} \tab float32 \tab edge weight (e.g. sNN Jaccard) \cr
    \code{distance} \tab float32 \tab PCA / spatial Euclidean distance \cr
 }
@@ -21,31 +20,18 @@ Edge schema (locked):\tabular{lll}{
 On-disk layout:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{<store_root>/                  # @path
-├── edges/                     # arrow::open_dataset reads here
-│   └── source_id=<uid>/
-│       └── *.parquet
-└── nodes/                     # auto-derived sidecar
+└── edges/                     # arrow::open_dataset reads here
     └── source_id=<uid>/
         └── *.parquet
 }\if{html}{\out{</div>}}
 
-Both datasets are partitioned by the edge store's \verb{@uid}, as every other
-parquet store is. \code{source_id} lives only in the path, so it costs no
-space on disk, and it tells the stores of a combined network apart: each
-keeps its own \code{int_id}s, resolved through its own nodes.
+The edges are partitioned by the store's \verb{@uid}, as every other parquet
+store is. \code{source_id} lives only in the path, so it costs no space on
+disk, and it tells the stores of a combined network apart: each keeps its
+own \code{int_id}s, resolved through its own \verb{@node_ids}.
 
-Node sidecar schema (lives at \verb{<store_root>/nodes/}):\tabular{llll}{
-   Column \tab Type \tab Required \tab Meaning \cr
-   \code{node_id} \tab string \tab yes \tab original cell barcode / point ID \cr
-   \code{int_id} \tab int32/64 \tab yes \tab dense integer enumeration \cr
-   \code{*} \tab any \tab no \tab arbitrary writer-supplied metadata \cr
-}
-
-
-Optional sidecar columns survive round-trips and can be joined into
-results at read time. Spatial coords (\code{x_index}, \code{y_index}) are NOT
-duplicated here — they live in \code{parquetGeomStore} and are joined
-across stores when needed.
+Node \code{i} is \verb{@node_ids[i]}. Networks over points are not stored here
+(adr/0028), so the IDs are a cell count long and stay in memory.
 
 Undirected networks (sNN, Delaunay, radius) store each pair once,
 \code{from_id <= to_id}, and are marked \code{directed = FALSE}; algorithms that
@@ -57,11 +43,14 @@ the canonical form and the direction.
 \section{Slots}{
 
 \describe{
-\item{\code{n_cells}}{numeric. Vertex count (= nrow nodes sidecar).}
+\item{\code{n_cells}}{numeric. Vertex count (= \code{length(node_ids)}).}
 
 \item{\code{n_edges}}{numeric. Edge count.}
 
-\item{\code{nodes}}{parquetStore handle to the node sidecar.}
+\item{\code{node_ids}}{character. Node IDs, in \code{int_id} order.}
+
+\item{\code{node_idx}}{integer. The vertex selection of a subset view; empty
+for none.}
 
 \item{\code{type}}{character. One of "kNN", "sNN", "spatial".}
 

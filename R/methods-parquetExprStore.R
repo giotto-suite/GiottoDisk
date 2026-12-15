@@ -561,8 +561,6 @@ setMethod("storeRead", signature("unionParquetExprStore"), function(store,
 # length(@gene_idx)` per substore (inline IN list size). The natural
 # ceiling is the cell/feature ID universe; for parquetExprStore the
 # slot-resident char-vector limit (~10^8 cells) keeps IN lists tractable.
-# Atlas-scale graphs (transcript edges, 10^9+) would need a sidecar
-# parquet for the ID universe + join -- not applicable to expr stores.
 .union_substore_filter_expr <- function(stores) {
     needs_filter <- vapply(stores, function(s) {
         length(s@cell_idx) > 0L || length(s@gene_idx) > 0L

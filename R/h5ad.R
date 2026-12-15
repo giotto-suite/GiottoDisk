@@ -420,14 +420,7 @@ setMethod("storeWrite",
         on.exit(h5$close_all())
         nodes <- .h5ad_index(h5, "obs")
         n <- length(nodes)
-        nodes_dt <- data.table::data.table(
-            row_index = seq_len(n),
-            node_id   = nodes,
-            int_id    = seq_len(n)
-        )
-        edge_dir <- .edge_dir(store, "edges")
-        .write_parquet(store, nodes_dt, dir = .edge_dir(store, "nodes"))
-        rm(nodes, nodes_dt)
+        edge_dir <- .edge_dir(store)
 
         pat_col <- if (p$directed) "distance" else "weight"
         pat <- .h5ad_csr_handle(h5, paste0("obsp/", p$pattern))
@@ -468,7 +461,7 @@ setMethod("storeWrite",
             n_edges <- n_edges + nrow(e)
         }
 
-        store@nodes    <- .edge_nodes_store(store)
+        store@node_ids <- as.character(nodes)
         store@n_cells  <- as.numeric(n)
         store@n_edges  <- as.numeric(n_edges)
         store@type     <- type

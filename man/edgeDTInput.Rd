@@ -10,7 +10,7 @@ edgeDTInput(
   to_col = "to",
   weight_col = NULL,
   distance_col = NULL,
-  node_meta = NULL
+  node_ids = NULL
 )
 }
 \arguments{
@@ -20,8 +20,8 @@ edgeDTInput(
 
 \item{weight_col, distance_col}{character or NULL.}
 
-\item{node_meta}{data.frame or NULL. Optional per-node sidecar
-metadata; must have a \code{node_id} column.}
+\item{node_ids}{character or NULL. Every node, including any without
+edges. NULL takes the endpoints of \code{dt}.}
 }
 \value{
 \link[=edgeDTInput-class]{edgeDTInput} object.

@@ -36,7 +36,6 @@
   type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   node_universe = NULL,
-  node_meta = NULL,
   ...
 )
 
@@ -46,7 +45,6 @@
   type = c("kNN", "sNN", "spatial"),
   directed = NULL,
   node_universe = NULL,
-  node_meta = NULL,
   ...
 )
 

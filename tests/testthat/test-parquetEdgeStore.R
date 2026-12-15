@@ -7,7 +7,7 @@
 #     to-endpoint filter, named-args, negate); undirected orientation
 #     symmetry and directed strict slicing
 #   - node_universe preserves isolated vertices
-#   - sourceAdopt fix-up of nested @nodes handle
+#   - sourceAdopt moves the store and keeps its node IDs
 #   - sourceWrite via gDirSource for both data.table and igraph
 
 # ---- helpers --------------------------------------------------------------
@@ -41,15 +41,14 @@ test_that("storeCreate dispatches parquetEdgeStore by type alias", {
 test_that("empty parquetEdgeStore is constructible without files on disk", {
     s <- parquetEdgeStore(path = tempfile())
     expect_s4_class(s, "parquetEdgeStore")
-    expect_s4_class(s@nodes, "parquetStore")
+    expect_length(s@node_ids, 0L)
     expect_false(storeExists(s))
-    expect_false(storeExists(s@nodes))
 })
 
 
 # ---- storeWrite paths -----------------------------------------------------
 
-test_that("storeWrite(parquetEdgeStore, data.table) writes both subdirs", {
+test_that("storeWrite(parquetEdgeStore, data.table) writes the edges only", {
     dt <- .tiny_undirected_dt()
     s <- storeCreate(type = "parquetEdgeStore")
     s <- storeWrite(s, dt, type = "sNN", directed = FALSE)
@@ -58,14 +57,12 @@ test_that("storeWrite(parquetEdgeStore, data.table) writes both subdirs", {
     expect_equal(s@n_edges, 7)
     expect_equal(s@type, "sNN")
     expect_false(s@directed)
-    # both datasets sit under the store's own source_id partition
-    for (d in c("edges", "nodes")) {
-        part <- file.path(s@path, d, paste0("source_id=", s@uid))
-        expect_length(list.files(part, pattern = "\\.parquet$"), 1L)
-        expect_length(list.files(file.path(s@path, d),
-            pattern = "\\.parquet$"), 0L)
-    }
-    expect_identical(s@nodes@uid, s@uid)
+    # the node IDs are in the store, int_id i at position i
+    expect_identical(s@node_ids, c("a", "b", "c", "d", "e"))
+    expect_identical(list.files(s@path), "edges")
+    # the edges sit under the store's own source_id partition
+    part <- file.path(s@path, "edges", paste0("source_id=", s@uid))
+    expect_length(list.files(part, pattern = "\\.parquet$"), 1L)
     # the partition key is a path, not a column of the files
     f <- list.files(file.path(s@path, "edges"), recursive = TRUE,
         full.names = TRUE)
@@ -101,8 +98,15 @@ test_that("node_universe arg preserves isolated vertices", {
                     node_universe = c("a","b","c","d","e"))
     # n_cells = full universe even though d/e have no edges
     expect_equal(s@n_cells, 5)
-    nodes <- dplyr::collect(storeRead(s@nodes))
-    expect_setequal(nodes$node_id, c("a","b","c","d","e"))
+    expect_setequal(s@node_ids, c("a","b","c","d","e"))
+    expect_setequal(spatIDs(s), c("a","b","c","d","e"))
+})
+
+test_that("edgeDTInput(node_ids =) keeps nodes without edges", {
+    dt <- data.table::data.table(from = c("a","b"), to = c("b","c"))
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
+        edgeDTInput(dt, node_ids = c("a","b","c","d")), type = "spatial")
+    expect_identical(s@node_ids, c("a","b","c","d"))
 })
 
 test_that("storeWrite via edgeDTInput escape hatch", {
@@ -194,7 +198,7 @@ test_that("an arrowstream crosses into R arrow with the subset applied", {
     expect_setequal(names(rt), c("from_id", "to_id", "weight"))
 })
 
-test_that("storeRead tibble joins char node IDs via sidecar", {
+test_that("storeRead tibble gives char node IDs", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
                     type = "sNN", directed = FALSE)
@@ -311,7 +315,7 @@ test_that("spatIDs on an empty parquetEdgeStore returns character(0)", {
 
 # ---- sourceAdopt ----------------------------------------------------------
 
-test_that("sourceAdopt(parquetEdgeStore) updates both @path and @nodes@path", {
+test_that("sourceAdopt(parquetEdgeStore) moves the store into the vault", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
                     type = "sNN", directed = FALSE)
@@ -321,11 +325,9 @@ test_that("sourceAdopt(parquetEdgeStore) updates both @path and @nodes@path", {
     adopted <- sourceAdopt(src, s)
 
     expect_true(storeExists(adopted))
-    expect_true(storeExists(adopted@nodes))   # was the regression
-    # Both paths must live inside the vault
     vault <- normalizePath(file.path(gdir, "artifacts"), mustWork = FALSE)
     expect_true(startsWith(normalizePath(adopted@path), vault))
-    expect_true(startsWith(normalizePath(adopted@nodes@path), vault))
+    expect_identical(adopted@node_ids, s@node_ids)
     # Read still works
     r <- storeRead(adopted, output = "tibble")
     expect_equal(nrow(r), 7L)
@@ -561,7 +563,7 @@ test_that("selections compose and negate complements", {
 
 test_that("an unnarrowed store still infers its vertices from edges", {
     # the scale property: a whole-store read must not instantiate a vertex
-    # per node on disk just because the sidecar lists one
+    # per node just because `@node_ids` lists one
     st <- storeWrite(parquetEdgeStore(path = tempfile()),
                      .tiny_undirected_dt())
     expect_length(st@node_idx, 0L)
@@ -605,4 +607,32 @@ test_that("show() reports the file honestly and flags the view", {
     expect_match(out, "on disk")
     expect_match(out, "ops:\\s+1 pending")
     expect_match(out, "3 nodes selected")
+})
+
+
+# ---- stores saved with a node file ---------------------------------------
+
+test_that("a loaded store saved with a node file reads its IDs from it", {
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
+                    .tiny_undirected_dt(), type = "sNN", directed = FALSE)
+    before <- storeRead(s, output = "tibble")
+    # as GiottoDisk 0.0.0.10 saved it: a @nodes handle, IDs in a node file
+    nodes <- file.path(s@path, "nodes", paste0("source_id=", s@uid))
+    dir.create(nodes, recursive = TRUE)
+    n <- length(s@node_ids)
+    arrow::write_parquet(data.frame(row_index = seq_len(n),
+        node_id = rev(s@node_ids), int_id = rev(seq_len(n))),
+        file.path(nodes, "part-0.parquet"))
+    old <- s
+    attr(old, "node_ids") <- NULL
+    attr(old, "nodes") <- parquetStore(path = dirname(nodes))
+    expect_false(methods::.hasSlot(old, "node_ids"))
+
+    g <- GiottoClass::giotto()
+    g@spatial_network <- list(cell = list(net = methods::new(
+        "spatialNetworkObj", name = "net", network = old, spat_unit = "cell")))
+    up <- .update_edge_node_ids(g)@spatial_network$cell$net@network
+    expect_identical(up@node_ids, s@node_ids)  # in int_id order
+    expect_false(methods::.hasSlot(up, "nodes"))
+    expect_identical(storeRead(up, output = "tibble"), before)
 })

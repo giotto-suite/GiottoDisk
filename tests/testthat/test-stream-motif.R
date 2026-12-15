@@ -1,6 +1,11 @@
 # Motif enrichment on a parquetEdgeStore. Labels are named by node ID, as
 # Giotto's router passes them; the method maps them to int_id through the
-# node sidecar and sends only that lookup alongside the edge stream.
+# store's node IDs and sends only that lookup alongside the edge stream.
+
+# the store's nodes as an (int_id, node_id) table
+.node_table <- function(s) {
+    data.table::data.table(int_id = seq_along(s@node_ids), node_id = s@node_ids)
+}
 
 .motif_store <- function(n = 60L, k = 4L, seed = 3L) {
     set.seed(seed)
@@ -25,10 +30,10 @@
         "motif_enrichment_stream" %in% getNamespaceExports("smotif")
 }
 
-test_that("the label lookup goes through the sidecar, by name", {
+test_that("the label lookup goes through the node IDs, by name", {
     f <- .motif_store()
     lk <- .edge_vertex_lookup(f$store, rev(f$lab))
-    nodes <- data.table::as.data.table(dplyr::collect(storeRead(f$store@nodes)))
+    nodes <- .node_table(f$store)
     expect_setequal(lk$int_id, nodes$int_id)
     got <- lk$value[match(nodes$int_id, lk$int_id)]
     expect_identical(got, unname(f$lab[as.character(nodes$node_id)]))

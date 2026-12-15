@@ -183,25 +183,6 @@ setMethod("sourceAdopt", signature("gDirSource", "fileStore"),
 
 #' @rdname sourceAdopt
 #' @export
-# parquetEdgeStore: parent fileStore method moves <root>/ — that
-# physically relocates BOTH the edges/ and nodes/ subdirs since
-# they live under the moved parent. The in-memory @nodes handle
-# (a parquetStore at <old_root>/nodes/) is stale after the move; we
-# re-point it at the new path to keep storeRead working. Re-pointing rather
-# than rebuilding keeps its @uid, so the network's fingerprint survives.
-setMethod("sourceAdopt", signature("gDirSource", "parquetEdgeStore"),
-    function(src, store, meta = NULL, giottosave = NULL, depends = NULL, ...) {
-    store <- callNextMethod() # fileStore: moves files, updates @path
-    if (is.null(store@nodes)) {
-        store@nodes <- .edge_nodes_store(store)
-    } else {
-        store@nodes@path <- .edge_dir(store, "nodes")
-    }
-    store
-})
-
-#' @rdname sourceAdopt
-#' @export
 setMethod("sourceAdopt", signature("gDirSource", "SpatRaster"),
     function(src, store, meta = NULL, giottosave = NULL, ...) {
     p <- src@path

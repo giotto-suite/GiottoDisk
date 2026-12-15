@@ -47,6 +47,14 @@
     jsonlite::write_json(list(uid = uid, add = list(giottosave = tag)), f)
 }
 
+# the node file an edge store had before its IDs moved into `@node_ids`
+.v4_node_file <- function(net, file) {
+    dir.create(dirname(file), recursive = TRUE, showWarnings = FALSE)
+    n <- length(net@node_ids)
+    arrow::write_parquet(data.frame(row_index = seq_len(n),
+        node_id = net@node_ids, int_id = seq_len(n)), file)
+}
+
 # a v3 project: one recorded artifact and one edit queued for it. Callers
 # remove `td`.
 .v3_project <- function() {
@@ -254,13 +262,12 @@ describe("sourceUpdate", {
         g <- igraph::make_graph(c("a", "b", "b", "c"), directed = FALSE)
         net <- sourceWrite(src, g, type = "spatial")
         before <- storeRead(net, output = "tibble")
-        # as a v4 GiottoDisk wrote it: one flat file in each dataset
-        for (d in c("edges", "nodes")) {
-            part <- file.path(net@path, d, paste0("source_id=", net@uid))
-            f <- list.files(part, full.names = TRUE)
-            file.rename(f, file.path(net@path, d, paste0(d, ".parquet")))
-            unlink(part, recursive = TRUE)
-        }
+        # as a v4 GiottoDisk wrote it: one flat file each for edges and nodes
+        part <- file.path(net@path, "edges", paste0("source_id=", net@uid))
+        file.rename(list.files(part, full.names = TRUE),
+            file.path(net@path, "edges", "edges.parquet"))
+        unlink(part, recursive = TRUE)
+        .v4_node_file(net, file.path(net@path, "nodes", "nodes.parquet"))
         .gdsrc_write_stub(td, version = 4L)
         expect_false(sourceSchema(td)$supported)
 

@@ -4,14 +4,12 @@
 \alias{nnSearchInput}
 \title{Wrap an RANN / dbscan kNN result as an edge input}
 \usage{
-nnSearchInput(nn, cell_ids, node_meta = NULL)
+nnSearchInput(nn, cell_ids)
 }
 \arguments{
 \item{nn}{list with \code{nn.idx}, \code{nn.dists}.}
 
 \item{cell_ids}{character. Vertex labels matching rows of \code{nn.idx}.}
-
-\item{node_meta}{data.frame or NULL. Optional per-node sidecar.}
 }
 \value{
 \link[=nnSearchInput-class]{nnSearchInput} object.

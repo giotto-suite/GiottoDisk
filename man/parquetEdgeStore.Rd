@@ -14,8 +14,8 @@ parquetEdgeStore(
 }
 \arguments{
 \item{path}{character. Path to the store root directory. May not
-exist yet; \code{\link[=storeWrite]{storeWrite()}} creates it. Edges + nodes parquets are
-written into \verb{<path>/edges/} and \verb{<path>/nodes/} respectively.}
+exist yet; \code{\link[=storeWrite]{storeWrite()}} creates it. Edge parquets are written into
+\verb{<path>/edges/}.}
 
 \item{type}{character. Network type ("kNN" / "sNN" / "spatial").}
 
@@ -31,9 +31,8 @@ written into \verb{<path>/edges/} and \verb{<path>/nodes/} respectively.}
 }
 \description{
 Construct a \link[=parquetEdgeStore-class]{parquetEdgeStore} handle around an existing store
-root, or a yet-to-be-written one (the directory and child parquets
-are materialized later by \code{\link[=storeWrite]{storeWrite()}}). The node sidecar handle
-is auto-derived from the store root — caller does not pass it.
+root, or a yet-to-be-written one (the directory and edge parquets
+are materialized later by \code{\link[=storeWrite]{storeWrite()}}, which also sets \verb{@node_ids}).
 
 Typically not called directly — produced by \code{\link[=sourceWrite]{sourceWrite()}} dispatching
 on an edge input marker (\code{\link[=edgeDTInput]{edgeDTInput()}}, \code{\link[=igraphInput]{igraphInput()}},

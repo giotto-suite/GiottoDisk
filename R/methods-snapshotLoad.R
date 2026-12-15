@@ -53,6 +53,7 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
     gobject <- .load_serialized(snap$file, load_params = load_params)
     gobject <- .drop_legacy_overlaps(gobject)
     gobject <- .update_store_affine_layout(gobject)
+    gobject <- .update_edge_node_ids(gobject)
     # the snapshot it came from, which the next save records as its parent
     if (methods::is(gobject, "giotto") || methods::is(gobject, "giottoMulti")) {
         .gdsrc_obj_snapshot(gobject) <- basename(dirname(snap$file))
@@ -155,6 +156,41 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
         op$affine2d <- methods::initialize(op$affine2d)
         op
     })
+    x
+}
+
+# GiottoDisk 0.0.0.11 keeps an edge store's node IDs in `@node_ids`. A store
+# saved before then has a `@nodes` handle to a node file instead; its IDs are
+# read from that file once, here. The file stays on disk.
+.update_edge_node_ids <- function(gobject) {
+    walk <- function(x) {
+        if (is.list(x) && !is.object(x)) return(lapply(x, walk))
+        if (isS4(x) && methods::.hasSlot(x, "network") &&
+            inherits(x@network, "parquetEdgeStore")) {
+            x@network <- .edge_store_from_node_file(x@network)
+        }
+        x
+    }
+    if (methods::is(gobject, "giottoMulti")) {
+        gobject@objects <- lapply(gobject@objects, .update_edge_node_ids)
+    } else if (!methods::is(gobject, "giotto")) {
+        return(gobject)
+    }
+    for (sl in c("nn_network", "spatial_network")) {
+        methods::slot(gobject, sl) <- walk(methods::slot(gobject, sl))
+    }
+    gobject
+}
+
+.edge_store_from_node_file <- function(x) {
+    if (methods::.hasSlot(x, "node_ids")) return(x)
+    int_id <- node_id <- NULL  # NSE
+    nm <- arrow::open_dataset(file.path(x@path, "nodes")) |>
+        dplyr::select(int_id, node_id) |>
+        dplyr::collect()
+    attr(x, "nodes") <- NULL
+    methods::slot(x, "node_ids", check = FALSE) <-
+        as.character(nm$node_id[order(nm$int_id)])
     x
 }
 
