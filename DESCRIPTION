@@ -66,8 +66,8 @@ Remotes:
     drieslab/cosmxscan,
     drieslab/spatialDWLS,
     giotto-suite/GiottoUtils@dev,
-    giotto-suite/GiottoClass@gsource,
-    giotto-suite/Giotto@gsource
+    giotto-suite/GiottoClass@dev,
+    giotto-suite/Giotto@dev
 Collate:
     'AllGenerics.R'
     'pkg_imports.R'
