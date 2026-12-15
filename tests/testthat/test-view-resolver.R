@@ -709,7 +709,8 @@ test_that("multi: a filter matches the joint cellMeta filter", {
 test_that("multi: a crop unions cell_IDs across per-sample spatLocs", {
     skip_if_no_mini()
     mg <- .mk_multi()
-    sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj")
+    sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj",
+        per_sample = TRUE)
     sd1 <- sl_list[[1L]]@coordinates
     box <- c(min(sd1$sdimx) + 1000, min(sd1$sdimx) + 3000,
         min(sd1$sdimy) + 1000, min(sd1$sdimy) + 3000)
@@ -722,7 +723,8 @@ test_that("multi: a crop unions cell_IDs across per-sample spatLocs", {
 test_that("multi: a filter and a crop intersect", {
     skip_if_no_mini()
     mg <- .mk_multi()
-    sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj")
+    sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj",
+        per_sample = TRUE)
     sd1 <- sl_list[[1L]]@coordinates
     box <- c(min(sd1$sdimx), min(sd1$sdimx) + 4000,
         min(sd1$sdimy), min(sd1$sdimy) + 4000)

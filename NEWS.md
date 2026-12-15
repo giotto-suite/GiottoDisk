@@ -6,6 +6,11 @@
   rewriting them. It narrows, reads and is adopted into a project like any
   edge store, and a multi's networks of several samples merge into one.
 
+## bug fixes
+- A crop view on a `giottoMulti` reads each sample's locations in its own
+  frame, as GiottoClass 0.8.10 requires (one sample per spatial read). It
+  was silently skipped with "crop step skipped: no spatial locations".
+
 # GiottoDisk 0.0.0.12
 
 ## changes
