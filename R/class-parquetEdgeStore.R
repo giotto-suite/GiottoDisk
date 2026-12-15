@@ -478,6 +478,8 @@ setMethod("storeWrite",
     from <- to <- NULL  # NSE
 
     # --- node sidecar build (int auto-promotion at 2^31 boundary) ---
+    # The file exists for 10^9-node point networks, which adr/0028 (proposed)
+    # builds per patch instead of storing; cell IDs would fit in a slot.
     n <- length(nodes)
     int_ids <- if (n > .Machine$integer.max) {
         # seq_len(n) returns double for long vectors; Arrow writes int64
