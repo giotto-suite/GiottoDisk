@@ -1,3 +1,11 @@
+# GiottoDisk 0.0.0.10
+
+## breaking changes
+- Project directories move to schema v5: an edge store writes its edges and
+  nodes under `source_id=<uid>/`, like the other parquet stores, so networks
+  can later be combined across stores. Run `sourceUpdate()` on an existing
+  project, which only moves files; afterwards an older GiottoDisk refuses it.
+
 # GiottoDisk 0.0.0.9
 
 ## breaking changes

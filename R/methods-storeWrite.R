@@ -1021,11 +1021,14 @@ setMethod(
     tiles
 }
 
-.write_parquet <- function(store, data, uid_partition = TRUE, tile_idx = NULL, ...) {
+# `dir` is the dataset root, `store@path` unless the store keeps more than
+# one dataset under it (an edge store's `edges/` and `nodes/`).
+.write_parquet <- function(store, data, uid_partition = TRUE, tile_idx = NULL,
+        dir = store@path, ...) {
     if (isTRUE(uid_partition)) {
-        path <- .idpath(store@path, store@uid)
+        path <- .idpath(dir, store@uid)
     } else {
-        path <- store@path
+        path <- dir
     }
     if (!is.null(tile_idx)) {
         # A path that is already a tile dir means a tile writer let the

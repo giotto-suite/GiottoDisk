@@ -35,14 +35,17 @@ NULL
 #' ```
 #' <store_root>/                  # @path
 #' ├── edges/                     # arrow::open_dataset reads here
-#' │   └── *.parquet              # single file today; hive-partitioned later
+#' │   └── source_id=<uid>/
+#' │       └── *.parquet
 #' └── nodes/                     # auto-derived sidecar
-#'     └── *.parquet
+#'     └── source_id=<uid>/
+#'         └── *.parquet
 #' ```
 #'
-#' Both subdirs are read via `arrow::open_dataset`, which handles
-#' file-or-dir transparently — extending to `source_id=<uid>` hive
-#' partitions for rbind support is a write-time change only.
+#' Both datasets are partitioned by the edge store's `@uid`, as every other
+#' parquet store is. `source_id` lives only in the path, so it costs no
+#' space on disk, and it tells the stores of a combined network apart: each
+#' keeps its own `int_id`s, resolved through its own nodes.
 #'
 #' Node sidecar schema (lives at `<store_root>/nodes/`):
 #'
@@ -155,9 +158,7 @@ setMethod("initialize", signature("parquetEdgeStore"),
         # valid as soon as storeWrite materializes the file. parquetStore
         # initializes lazily, so a non-existent path doesn't error here.
         if (is.null(.Object@nodes) && length(.Object@path) > 0L) {
-            .Object@nodes <- parquetStore(
-                path = file.path(.Object@path, "nodes")
-            )
+            .Object@nodes <- .edge_nodes_store(.Object)
         }
 
         # n_cells from sidecar if it materialized
@@ -178,6 +179,15 @@ setMethod("initialize", signature("parquetEdgeStore"),
         .Object
     }
 )
+
+# One of the store's two datasets, `"edges"` or `"nodes"`.
+.edge_dir <- function(x, what) file.path(x@path, what)
+
+# The nodes handle shares the edge store's uid, which names the partition
+# both datasets are written under.
+.edge_nodes_store <- function(x) {
+    parquetStore(path = .edge_dir(x, "nodes"), uid = x@uid)
+}
 
 
 # INPUT MARKERS ####
@@ -488,14 +498,7 @@ setMethod("storeWrite",
         data.table::setorder(nodes_dt, row_index)
     }
 
-    # --- directory layout ------------------------------------------
-    edge_dir <- file.path(store@path, "edges")
-    node_dir <- file.path(store@path, "nodes")
-    dir.create(edge_dir, recursive = TRUE, showWarnings = FALSE)
-    dir.create(node_dir, recursive = TRUE, showWarnings = FALSE)
-    node_path <- file.path(node_dir, "nodes.parquet")
-    edge_path <- file.path(edge_dir, "edges.parquet")
-    .write_parquet_file(nodes_dt, sink = node_path)
+    .write_parquet(store, nodes_dt, dir = .edge_dir(store, "nodes"))
 
     # --- substitute char -> int via match() ------------------------
     edges <- data.table::copy(edges)
@@ -507,10 +510,10 @@ setMethod("storeWrite",
     data.table::setorder(edges, from_id, to_id)
 
     # --- write edge parquet ----------------------------------------
-    .write_parquet_file(edges, sink = edge_path)
+    .write_parquet(store, edges, dir = .edge_dir(store, "edges"))
 
     # --- assemble store handle -------------------------------------
-    store@nodes    <- parquetStore(path = node_dir)
+    store@nodes    <- .edge_nodes_store(store)
     store@n_cells  <- as.numeric(nrow(nodes_dt))
     store@n_edges  <- as.numeric(nrow(edges))
     store@type     <- type
@@ -599,6 +602,12 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
         }
 
         if (output == "arrow") return(ds)
+
+        # `source_id` comes from the partition path; it keys stores within a
+        # combined read and means nothing once the IDs are resolved
+        if ("source_id" %in% names(ds)) {
+            ds <- dplyr::select(ds, -dplyr::all_of("source_id"))
+        }
 
         # Narrow to the edge columns for the two outputs whose consumer
         # cannot reshape afterwards: an igraph, and a stream already in the

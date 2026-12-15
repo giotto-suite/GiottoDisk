@@ -5,8 +5,8 @@ NULL
 # "Schema versions". A layout change bumps .GDSRC_SCHEMA_VERSION and adds its
 # upgrade to .GDSRC_SCHEMA_UPGRADES.
 
-.GDSRC_SCHEMA_VERSION <- 4L
-.GDSRC_SCHEMA_MIN <- 4L
+.GDSRC_SCHEMA_VERSION <- 5L
+.GDSRC_SCHEMA_MIN <- 5L
 
 # On-disk schema version, NA for a directory without a giottodir.json. From
 # v3 giottodir.json is a stub carrying only this. A stamp with no registry
@@ -232,8 +232,33 @@ setMethod("sourceUpdate", signature("gDirSource"), function(src,
     invisible(TRUE)
 }
 
+# v4 -> v5: an edge store's edges and nodes move under `source_id=<uid>/`, as
+# every other parquet store's data sits (vault folder name = store uid). Only
+# renames, and a rerun moves what is still flat. Stamped last: a v4 GiottoDisk
+# reads either layout, so an interrupted upgrade leaves the project usable.
+.gdsrc_upgrade_4_to_5 <- function(p) {
+    for (root in Sys.glob(file.path(.gdsrc_vault_dir(p), "*", "data"))) {
+        uid <- basename(dirname(root))
+        dirs <- file.path(root, c("edges", "nodes"))
+        if (!all(dir.exists(dirs))) next
+        for (d in dirs) {
+            flat <- list.files(d, pattern = "\\.parquet$", full.names = TRUE)
+            if (!length(flat)) next
+            part <- .idpath(d, uid)
+            dir.create(part, showWarnings = FALSE)
+            if (!all(file.rename(flat, file.path(part, basename(flat))))) {
+                stop("[sourceUpdate] could not move the files of ", d, "\n",
+                    call. = FALSE)
+            }
+        }
+    }
+    .gdsrc_write_stub(p, version = 5L)
+    invisible(TRUE)
+}
+
 .GDSRC_SCHEMA_UPGRADES <- list(
     "1" = .gdsrc_upgrade_1_to_2,
     "2" = .gdsrc_upgrade_2_to_3,
-    "3" = .gdsrc_upgrade_3_to_4
+    "3" = .gdsrc_upgrade_3_to_4,
+    "4" = .gdsrc_upgrade_4_to_5
 )

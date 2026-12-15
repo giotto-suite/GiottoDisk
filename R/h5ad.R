@@ -399,10 +399,9 @@ h5adEdgeInput <- function(h5ad_path,
 
 # storeWrite -- parquetEdgeStore <- h5adEdgeInput ####
 
-# Same layout as `.edge_storewrite_core()` -- nodes/nodes.parquet plus
-# edges/ -- but streamed. Nodes are the obs index in file order, so a CSR row
-# and its column indices are already the dense 1-based ids and no match() is
-# needed. Ranges ascend, so the edge parts are globally sorted by
+# Same layout as `.edge_storewrite_core()`, but streamed. Nodes are the obs
+# index in file order, so a CSR row and its column indices are already the
+# dense 1-based ids and no match() is needed. Ranges ascend, so the edge parts are globally sorted by
 # (from_id, to_id). Self-loops are dropped: some writers keep each cell as its
 # own first neighbour at distance 0. With distances, the weight is Giotto's,
 # not the file's connectivities, so an imported network clusters as one
@@ -426,11 +425,8 @@ setMethod("storeWrite",
             node_id   = nodes,
             int_id    = seq_len(n)
         )
-        edge_dir <- file.path(store@path, "edges")
-        node_dir <- file.path(store@path, "nodes")
-        dir.create(edge_dir, recursive = TRUE, showWarnings = FALSE)
-        dir.create(node_dir, recursive = TRUE, showWarnings = FALSE)
-        .write_parquet_file(nodes_dt, file.path(node_dir, "nodes.parquet"))
+        edge_dir <- .edge_dir(store, "edges")
+        .write_parquet(store, nodes_dt, dir = .edge_dir(store, "nodes"))
         rm(nodes, nodes_dt)
 
         pat_col <- if (p$directed) "distance" else "weight"
@@ -466,13 +462,13 @@ setMethod("storeWrite",
                                              "distance", "connectivity"))
             }
             data.table::setorder(e, from_id, to_id)
-            .write_parquet_file(e, file.path(
-                edge_dir, sprintf("part-%d.parquet", n_parts)))
+            .write_parquet(store, e, dir = edge_dir,
+                basename_template = sprintf("part-%05d-{i}.parquet", n_parts))
             n_parts <- n_parts + 1L
             n_edges <- n_edges + nrow(e)
         }
 
-        store@nodes    <- parquetStore(path = node_dir)
+        store@nodes    <- .edge_nodes_store(store)
         store@n_cells  <- as.numeric(n)
         store@n_edges  <- as.numeric(n_edges)
         store@type     <- type

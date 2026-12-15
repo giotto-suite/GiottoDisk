@@ -665,7 +665,9 @@ Versions: 1 had flat snapshot files tagged by bare name; 2 has snapshot
 folders tagged `<name>.<id>`; 3 moves the registry from `giottodir.json` into
 versioned files (adr/0023), leaving `giottodir.json` as a stub stamped v3 so
 an older GiottoDisk refuses the project; 4 makes each version and edit a
-folder, committed by rename instead of hard link (adr/0027). The 1 → 2 upgrade moves `.qs`
+folder, committed by rename instead of hard link (adr/0027); 5 puts an edge
+store's edges and nodes under `source_id=<uid>/`, as other parquet stores'
+data already was. The 1 → 2 upgrade moves `.qs`
 snapshots too, though qs is no longer read, so their artifacts stay
 protected. A project in an older layout can still be read with the escape
 hatch, but takes no writes.

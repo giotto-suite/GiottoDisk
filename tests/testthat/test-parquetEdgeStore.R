@@ -58,8 +58,23 @@ test_that("storeWrite(parquetEdgeStore, data.table) writes both subdirs", {
     expect_equal(s@n_edges, 7)
     expect_equal(s@type, "sNN")
     expect_false(s@directed)
-    expect_true(file.exists(file.path(s@path, "edges", "edges.parquet")))
-    expect_true(file.exists(file.path(s@path, "nodes", "nodes.parquet")))
+    # both datasets sit under the store's own source_id partition
+    for (d in c("edges", "nodes")) {
+        part <- file.path(s@path, d, paste0("source_id=", s@uid))
+        expect_length(list.files(part, pattern = "\\.parquet$"), 1L)
+        expect_length(list.files(file.path(s@path, d),
+            pattern = "\\.parquet$"), 0L)
+    }
+    expect_identical(s@nodes@uid, s@uid)
+    # the partition key is a path, not a column of the files
+    f <- list.files(file.path(s@path, "edges"), recursive = TRUE,
+        full.names = TRUE)
+    expect_false("source_id" %in% names(arrow::read_parquet(f)))
+    # and stays out of everything but the lazy handle
+    expect_true("source_id" %in% names(storeRead(s, output = "arrow")))
+    expect_false("source_id" %in% names(storeRead(s, output = "tibble")))
+    g <- storeRead(s, output = "igraph", minimal = FALSE)
+    expect_false("source_id" %in% igraph::edge_attr_names(g))
 })
 
 test_that("storeWrite(parquetEdgeStore, igraph) extracts edges + vertex universe", {
