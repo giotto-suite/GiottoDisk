@@ -4,9 +4,15 @@
 - An edge store keeps its node IDs in the object (`@node_ids`), as an
   expression store keeps `@cell_ids`, and no longer writes a `nodes/` file.
   Stores saved before are converted when their snapshot loads.
-- `edgeDTInput()` takes `node_ids =` in place of `node_meta =`, and
-  `nnSearchInput()` drops `node_meta`. Per-node metadata was never read
-  back. `igraphInput()` keeps only vertex names.
+- `edgeDTInput()` takes `nodes =` (IDs, or a table with `node_id` and
+  attribute columns) in place of `node_meta =`, and `nnSearchInput()` drops
+  `node_meta`.
+
+## new features
+- Edge stores keep node attributes, values computed with the network, and
+  return them: `storeRead(output = "nodes")`, and as vertex attributes with
+  `output = "igraph", minimal = FALSE`. An igraph's vertex attributes are kept
+  when it is written. Before, node metadata was written and never read back.
 
 # GiottoDisk 0.0.0.10
 

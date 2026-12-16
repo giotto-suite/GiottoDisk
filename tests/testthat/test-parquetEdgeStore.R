@@ -102,11 +102,63 @@ test_that("node_universe arg preserves isolated vertices", {
     expect_setequal(spatIDs(s), c("a","b","c","d","e"))
 })
 
-test_that("edgeDTInput(node_ids =) keeps nodes without edges", {
+test_that("edgeDTInput(nodes =) keeps nodes without edges", {
     dt <- data.table::data.table(from = c("a","b"), to = c("b","c"))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-        edgeDTInput(dt, node_ids = c("a","b","c","d")), type = "spatial")
+        edgeDTInput(dt, nodes = c("a","b","c","d")), type = "spatial")
     expect_identical(s@node_ids, c("a","b","c","d"))
+    expect_length(s@node_attrs, 0L)
+})
+
+
+# ---- node attributes -------------------------------------------------------
+
+test_that("an igraph's vertex attributes round-trip as node attributes", {
+    g <- igraph::make_graph(c("a","b", "b","c", "c","a"), directed = FALSE)
+    g <- igraph::add_vertices(g, 1L, name = "d")  # isolated
+    igraph::V(g)$kdist <- c(1.5, 2.5, 3.5, NA)
+    igraph::V(g)$core <- c(TRUE, TRUE, FALSE, TRUE)
+    igraph::E(g)$weight <- c(0.1, 0.2, 0.3)
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "sNN")
+    expect_identical(s@node_attrs, c("kdist", "core"))
+    # keyed by int_id under the store's own source_id; no ID column
+    f <- list.files(file.path(s@path, "nodes", paste0("source_id=", s@uid)),
+        full.names = TRUE)
+    expect_setequal(names(arrow::read_parquet(f)), c("int_id", "kdist", "core"))
+
+    # a whole-store graph holds the vertices its edges reach: a, b, c
+    full <- storeRead(s, output = "igraph", minimal = FALSE)
+    v <- match(igraph::V(full)$name, igraph::V(g)$name)
+    expect_identical(igraph::V(full)$kdist, igraph::V(g)$kdist[v])
+    expect_identical(igraph::V(full)$core, igraph::V(g)$core[v])
+    # the lean graph stays lean
+    lean <- storeRead(s, output = "igraph")
+    expect_identical(igraph::vertex_attr_names(lean), "name")
+
+    n <- storeRead(s, output = "nodes")
+    expect_identical(names(n), c("node_id", "kdist", "core"))
+    expect_identical(n$node_id, c("a", "b", "c", "d"))
+    expect_identical(n$kdist, c(1.5, 2.5, 3.5, NA))
+})
+
+test_that("the nodes of a subset view carry their attributes", {
+    dt <- .tiny_undirected_dt()
+    nodes <- data.frame(node_id = c("a","b","c","d","e"), deg = c(3, 3, 3, 4, 1))
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
+        edgeDTInput(dt, nodes = nodes), type = "sNN")
+    sub <- s[c("b", "e")]
+    n <- storeRead(sub, output = "nodes")
+    expect_identical(n$node_id, c("b", "e"))  # e kept though it lost its edge
+    expect_identical(n$deg, c(3, 1))
+})
+
+test_that("node attribute tables are checked", {
+    dt <- data.table::data.table(from = "a", to = "b")
+    expect_error(edgeDTInput(dt, nodes = data.frame(id = "a")), "node_id")
+    expect_error(edgeDTInput(dt, nodes = data.frame(node_id = c("a", "a"))),
+        "repeats")
+    expect_error(storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
+        node_attrs = data.frame(node_id = "a", int_id = 1)), "reserved")
 })
 
 test_that("storeWrite via edgeDTInput escape hatch", {
@@ -621,7 +673,8 @@ test_that("a loaded store saved with a node file reads its IDs from it", {
     dir.create(nodes, recursive = TRUE)
     n <- length(s@node_ids)
     arrow::write_parquet(data.frame(row_index = seq_len(n),
-        node_id = rev(s@node_ids), int_id = rev(seq_len(n))),
+        node_id = rev(s@node_ids), int_id = rev(seq_len(n)),
+        tag = rev(paste0("t", seq_len(n)))),
         file.path(nodes, "part-0.parquet"))
     old <- s
     attr(old, "node_ids") <- NULL
@@ -635,4 +688,7 @@ test_that("a loaded store saved with a node file reads its IDs from it", {
     expect_identical(up@node_ids, s@node_ids)  # in int_id order
     expect_false(methods::.hasSlot(up, "nodes"))
     expect_identical(storeRead(up, output = "tibble"), before)
+    # its metadata columns are its node attributes now
+    expect_identical(up@node_attrs, "tag")
+    expect_identical(storeRead(up, output = "nodes")$tag, paste0("t", seq_len(n)))
 })

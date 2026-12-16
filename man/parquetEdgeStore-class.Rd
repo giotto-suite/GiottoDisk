@@ -20,9 +20,12 @@ Edge schema (locked):\tabular{lll}{
 On-disk layout:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{<store_root>/                  # @path
-└── edges/                     # arrow::open_dataset reads here
+├── edges/                     # arrow::open_dataset reads here
+│   └── source_id=<uid>/
+│       └── *.parquet
+└── nodes/                     # only with node attributes
     └── source_id=<uid>/
-        └── *.parquet
+        └── *.parquet          # int_id + one column per attribute
 }\if{html}{\out{</div>}}
 
 The edges are partitioned by the store's \verb{@uid}, as every other parquet
@@ -32,6 +35,13 @@ own \code{int_id}s, resolved through its own \verb{@node_ids}.
 
 Node \code{i} is \verb{@node_ids[i]}. Networks over points are not stored here
 (adr/0028), so the IDs are a cell count long and stay in memory.
+
+Node attributes are values computed with the network, such as a kNN's
+distance to its k-th neighbour: fixed with the edges, written beside them
+and read only when asked for (\code{storeRead(output = "nodes")}, or the
+vertex attributes of \code{output = "igraph"} with \code{minimal = FALSE}).
+Annotations of the cells themselves belong in cell metadata, joined by ID
+where an analysis needs them.
 
 Undirected networks (sNN, Delaunay, radius) store each pair once,
 \code{from_id <= to_id}, and are marked \code{directed = FALSE}; algorithms that
@@ -48,6 +58,9 @@ the canonical form and the direction.
 \item{\code{n_edges}}{numeric. Edge count.}
 
 \item{\code{node_ids}}{character. Node IDs, in \code{int_id} order.}
+
+\item{\code{node_attrs}}{character. Names of the stored node attributes; empty
+for none.}
 
 \item{\code{node_idx}}{integer. The vertex selection of a subset view; empty
 for none.}

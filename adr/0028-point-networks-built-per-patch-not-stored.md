@@ -48,7 +48,13 @@ reads against about 30 minutes of building.
 - Its edges name points by the points store's key, `(tile_index,
   row_index)`, never through an ID file.
 - `parquetEdgeStore` holds cell networks only. Its node IDs move into the
-  store, as `parquetExprStore` keeps `@cell_ids`, and the node file goes.
+  store, as `parquetExprStore` keeps `@cell_ids`.
+- Node attributes are values computed with the network, such as a kNN's
+  distance to its k-th neighbour or a patch's core flag. They are fixed with
+  the edges, so they are written once beside them, keyed by `int_id` under
+  the same `source_id`, and read only when asked for. Annotations of the
+  cells, which people revise, stay in cell metadata and are joined by ID
+  where an analysis needs them.
 
 ## Consequences
 
@@ -65,6 +71,11 @@ reads against about 30 minutes of building.
 - A kNN's margin is not known in advance. It is checked per patch and widened
   where a point's k-th neighbour lies past it. A Delaunay network is checked
   the same way, against each triangle's circumcircle.
+- Node attributes are never edited. A network with other attributes is
+  another network, as one with other edges would be. An attribute computed
+  later from an existing network, such as degree or communities, would be
+  added as a file of further columns beside the first, not by rewriting it;
+  until that exists it means writing a new store.
 - Combining cell networks across stores becomes a copy of
   `unionParquetExprStore`: each store keeps its own `int_id`s and resolves
   them through its own IDs, told apart by the `source_id` partition.
@@ -81,6 +92,12 @@ reads against about 30 minutes of building.
   only for them.
 - **Keep the node file for every network.** A second dataset per store and a
   join on every read, for IDs the object already holds.
+- **IDs only, refusing vertex attributes.** Simpler, but a graph store that
+  drops what it is given is incomplete, and the old node file was already
+  write-only: it took metadata and never returned it.
+- **Node attributes in cell metadata.** They describe the network, not the
+  cell: two networks over the same cells have different k-th neighbour
+  distances, and cell metadata is the table people edit.
 - **Cache built patches.** It brings back the storage and goes stale when the
   points change. A consumer that rereads one patch can hold it itself;
   `storeRead()` holds no state between calls.

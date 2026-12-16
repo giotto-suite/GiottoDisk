@@ -263,6 +263,28 @@ count of IDs, which fits in memory. Networks over points (transcripts),
 which would not, are built per spatial patch rather than stored
 (adr/0028).
 
+### Node attributes
+
+Values computed with the network, such as each node's distance to its k-th
+neighbour, are stored beside the edges as node attributes, keyed by the same
+integers. An igraph's vertex attributes become node attributes when it is
+written; `edgeDTInput(nodes =)` takes them as a table with a `node_id` column.
+They are read only when asked for, and a subset narrows them with its nodes:
+
+```{r node-attrs}
+g <- igraph::make_ring(4)
+igraph::V(g)$name <- c("c1", "c2", "c3", "c4")
+igraph::V(g)$kdist <- c(1.2, 0.8, 1.5, 0.9)
+ring <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "spatial")
+storeRead(ring, output = "nodes")
+storeRead(ring[c("c1", "c2")], output = "nodes")
+igraph::V(storeRead(ring, output = "igraph", minimal = FALSE))$kdist
+```
+
+They are fixed with the network and never edited. Annotations of the cells,
+such as cluster labels, belong in cell metadata, which is joined by ID where
+an analysis needs it.
+
 ### Writer-supplied node universe
 
 When constructing the store directly via `storeWrite()`, an optional
@@ -360,9 +382,10 @@ snapshotSave(g@source, g)
 g <- snapshotLoad("~/projects/my_atlas")
 ```
 
-The store directory contains an `edges/` subdirectory holding its files
-under `source_id=<uid>/`, the store's own uid, as every other parquet store
-does. The uid is only in the path, never a column of the files. The node IDs
+The store directory contains an `edges/` subdirectory, and a `nodes/` one
+when the network has node attributes, each holding its files under
+`source_id=<uid>/`, the store's own uid, as every other parquet store does.
+The uid is only in the path, never a column of the files. The node IDs
 travel with the object, so a snapshot carries them.
 
 ## When to use `parquetEdgeStore` vs in-memory igraph

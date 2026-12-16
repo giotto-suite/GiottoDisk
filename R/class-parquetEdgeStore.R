@@ -33,9 +33,12 @@ NULL
 #'
 #' ```
 #' <store_root>/                  # @path
-#' └── edges/                     # arrow::open_dataset reads here
+#' ├── edges/                     # arrow::open_dataset reads here
+#' │   └── source_id=<uid>/
+#' │       └── *.parquet
+#' └── nodes/                     # only with node attributes
 #'     └── source_id=<uid>/
-#'         └── *.parquet
+#'         └── *.parquet          # int_id + one column per attribute
 #' ```
 #'
 #' The edges are partitioned by the store's `@uid`, as every other parquet
@@ -45,6 +48,13 @@ NULL
 #'
 #' Node `i` is `@node_ids[i]`. Networks over points are not stored here
 #' (adr/0028), so the IDs are a cell count long and stay in memory.
+#'
+#' Node attributes are values computed with the network, such as a kNN's
+#' distance to its k-th neighbour: fixed with the edges, written beside them
+#' and read only when asked for (`storeRead(output = "nodes")`, or the
+#' vertex attributes of `output = "igraph"` with `minimal = FALSE`).
+#' Annotations of the cells themselves belong in cell metadata, joined by ID
+#' where an analysis needs them.
 #'
 #' Undirected networks (sNN, Delaunay, radius) store each pair once,
 #' `from_id <= to_id`, and are marked `directed = FALSE`; algorithms that
@@ -56,6 +66,8 @@ NULL
 #' @slot n_cells numeric. Vertex count (= `length(node_ids)`).
 #' @slot n_edges numeric. Edge count.
 #' @slot node_ids character. Node IDs, in `int_id` order.
+#' @slot node_attrs character. Names of the stored node attributes; empty
+#'   for none.
 #' @slot node_idx integer. The vertex selection of a subset view; empty
 #'   for none.
 #' @slot type character. One of "kNN", "sNN", "spatial".
@@ -71,6 +83,7 @@ setClass("parquetEdgeStore",
         n_cells  = "numeric",
         n_edges  = "numeric",
         node_ids = "character",
+        node_attrs = "character",
         node_idx = "integer",
         type     = "character",
         directed = "logical"
@@ -79,6 +92,7 @@ setClass("parquetEdgeStore",
         n_cells  = 0,
         n_edges  = 0,
         node_ids = character(0),
+        node_attrs = character(0),
         node_idx = integer(0),
         type     = NA_character_,
         directed = FALSE
@@ -155,9 +169,79 @@ setMethod("initialize", signature("parquetEdgeStore"),
     }
 )
 
-# The edges dataset. Stores written before GiottoDisk 0.0.0.11 also have a
-# `nodes/` dataset beside it, read once on load (.update_edge_node_ids()).
+# One of the store's datasets: `"edges"`, or `"nodes"` for node attributes.
+# Stores written before GiottoDisk 0.0.0.11 have a `nodes/` dataset holding
+# their IDs too, read once on load (.update_edge_node_ids()).
 .edge_dir <- function(x, what = "edges") file.path(x@path, what)
+
+
+# NODE ATTRIBUTES ####
+#
+# Values computed with the network (adr/0028): written once beside the edges,
+# keyed by int_id under the store's source_id, and never edited -- a network
+# with other attributes is another network. Cell annotations stay in cell
+# metadata.
+
+.edge_check_nodes <- function(nodes, site) {
+    if (is.null(nodes) || is.character(nodes)) return(invisible(NULL))
+    if (!is.data.frame(nodes) || !"node_id" %in% names(nodes)) {
+        stop("[", site, "] `nodes` must be node IDs or a table with a ",
+            "`node_id` column", call. = FALSE)
+    }
+    if (anyDuplicated(nodes$node_id)) {
+        stop("[", site, "] `nodes` repeats a node_id", call. = FALSE)
+    }
+    invisible(NULL)
+}
+
+# An igraph's vertices: IDs (names, else vertex numbers) and, when it has any
+# other vertex attributes, a node attribute table.
+.igraph_nodes <- function(g) {
+    a <- igraph::vertex_attr(g)
+    ids <- a$name %||% as.character(seq_len(igraph::vcount(g)))
+    a$name <- NULL
+    attrs <- if (length(a)) {
+        data.table::data.table(node_id = as.character(ids),
+            data.table::as.data.table(a))
+    }
+    list(node_id = as.character(ids), node_attrs = attrs)
+}
+
+# Write the attribute table for `node_ids`; nodes it does not cover get NA.
+.edge_write_node_attrs <- function(store, node_ids, node_attrs) {
+    store@node_attrs <- character(0L)
+    if (is.null(node_attrs)) return(store)
+    .edge_check_nodes(node_attrs, "storeWrite")
+    a <- data.table::as.data.table(node_attrs)
+    cols <- setdiff(names(a), "node_id")
+    if (!length(cols)) return(store)
+    reserved <- intersect(cols, c("int_id", "source_id"))
+    if (length(reserved)) {
+        stop("[storeWrite] node attribute names are reserved: ",
+            toString(reserved), call. = FALSE)
+    }
+    out <- a[match(node_ids, as.character(a$node_id)), cols, with = FALSE]
+    out <- data.table::data.table(int_id = seq_along(node_ids), out)
+    .write_parquet(store, out, dir = .edge_dir(store, "nodes"))
+    store@node_attrs <- cols
+    store
+}
+
+# The attribute table of int IDs `i`, in that order: int_id, node_id and
+# one column per attribute (the stored ones, or `cols`).
+.edge_node_table <- function(x, i, cols = x@node_attrs) {
+    int_id <- NULL  # NSE
+    i <- as.integer(i)
+    out <- data.table::data.table(int_id = i, node_id = .edge_node_ids(x, i))
+    cols <- intersect(cols, x@node_attrs)
+    if (!length(cols) || !length(i)) return(out)
+    a <- arrow::open_dataset(.edge_dir(x, "nodes")) |>
+        dplyr::select(dplyr::all_of(c("int_id", cols))) |>
+        dplyr::filter(int_id %in% !!i) |>
+        dplyr::collect() |>
+        data.table::as.data.table()
+    cbind(out, a[match(i, a$int_id), cols, with = FALSE])
+}
 
 
 # INPUT MARKERS ####
@@ -176,8 +260,10 @@ setMethod("initialize", signature("parquetEdgeStore"),
 #'   [nnSearchInput-class].
 #' @slot from_col,to_col character. Endpoint columns in the source.
 #' @slot weight_col,distance_col character or NULL. Optional attr cols.
-#' @slot node_ids character or NULL. The full node set, kept so nodes
-#'   without edges survive the write. NULL takes the edges' endpoints.
+#' @slot nodes character, data.frame or NULL. The full node set, kept so
+#'   nodes without edges survive the write: IDs, or a table with a `node_id`
+#'   column whose other columns are node attributes. NULL takes the edges'
+#'   endpoints.
 #' @family store types
 NULL
 
@@ -188,14 +274,14 @@ setClass("edgeInput",
         to_col       = "character",
         weight_col   = "ANY",
         distance_col = "ANY",
-        node_ids     = "ANY"
+        nodes        = "ANY"
     ),
     prototype = list(
         from_col     = "from",
         to_col       = "to",
         weight_col   = NULL,
         distance_col = NULL,
-        node_ids     = NULL
+        nodes        = NULL
     )
 )
 
@@ -208,8 +294,9 @@ setClass("edgeDTInput", contains = "edgeInput")
 #' @param dt data.table with edge rows.
 #' @param from_col,to_col character. Column names holding endpoint IDs.
 #' @param weight_col,distance_col character or NULL.
-#' @param node_ids character or NULL. Every node, including any without
-#'   edges. NULL takes the endpoints of `dt`.
+#' @param nodes character, data.frame or NULL. Every node, including any
+#'   without edges: their IDs, or a table with a `node_id` column whose other
+#'   columns become node attributes. NULL takes the endpoints of `dt`.
 #' @return [edgeDTInput-class] object.
 #' @family store constructors
 #' @export
@@ -218,10 +305,10 @@ edgeDTInput <- function(dt,
                         to_col       = "to",
                         weight_col   = NULL,
                         distance_col = NULL,
-                        node_ids     = NULL) {
+                        nodes        = NULL) {
     checkmate::assert_data_frame(dt, min.rows = 1L)
     stopifnot(from_col %in% names(dt), to_col %in% names(dt))
-    checkmate::assert_character(node_ids, null.ok = TRUE)
+    .edge_check_nodes(nodes, "edgeDTInput")
     new("edgeDTInput",
         path         = .dump_tempfile(),
         params       = list(data = dt),
@@ -229,7 +316,7 @@ edgeDTInput <- function(dt,
         to_col       = to_col,
         weight_col   = weight_col,
         distance_col = distance_col,
-        node_ids     = node_ids
+        nodes        = nodes
     )
 }
 
@@ -241,8 +328,8 @@ setClass("igraphInput", contains = "edgeInput")
 #' @title Wrap an in-memory igraph as an edge input
 #' @description
 #' Extracts edges via `igraph::as_data_frame()` at write time; vertex
-#' `name`s (or the vertex numbers, without names) become the node IDs.
-#' Other vertex attributes are not kept.
+#' `name`s (or the vertex numbers, without names) become the node IDs and
+#' other vertex attributes become node attributes.
 #' @param g `igraph` object.
 #' @param weight_attr,distance_attr character or NULL.
 #' @return [igraphInput-class] object.
@@ -310,6 +397,7 @@ setMethod("storeWrite",
              type = c("kNN", "sNN", "spatial"),
              directed = FALSE,
              node_universe = NULL,
+             node_attrs = NULL,
              ...) {
         type <- match.arg(type)
 
@@ -319,6 +407,7 @@ setMethod("storeWrite",
         ext <- .edge_input_to_dt(data)
         edges <- ext$edges
         nodes <- node_universe %null% ext$node_ids
+        node_attrs <- node_attrs %null% ext$node_attrs
 
         # Rename input's endpoint cols to canonical names so the core
         # writer can be column-agnostic across input markers.
@@ -339,7 +428,7 @@ setMethod("storeWrite",
 
         .edge_storewrite_core(
             store = store, edges = edges, nodes = nodes,
-            type = type, directed = directed
+            node_attrs = node_attrs, type = type, directed = directed
         )
     }
 )
@@ -351,12 +440,15 @@ setMethod("storeWrite",
 #' `createNetwork()` machinery) hands a pre-canonicalized edge data.table with
 #' character `from` / `to` columns plus optional `weight` / `distance` /
 #' `shared`. Trusts the caller for canonical form — no swap, no dedup.
+#' `node_attrs` is a table with a `node_id` column and one column per node
+#' attribute.
 setMethod("storeWrite",
     signature(store = "parquetEdgeStore", data = "data.table"),
     function(store, data,
              type = c("kNN", "sNN", "spatial"),
              directed = FALSE,
              node_universe = NULL,
+             node_attrs = NULL,
              ...) {
         type <- match.arg(type)
         if (!all(c("from", "to") %in% names(data))) {
@@ -367,7 +459,7 @@ setMethod("storeWrite",
             as.character(unique(c(data$from, data$to)))
         .edge_storewrite_core(
             store = store, edges = data, nodes = nodes,
-            type = type, directed = directed
+            node_attrs = node_attrs, type = type, directed = directed
         )
     }
 )
@@ -375,9 +467,9 @@ setMethod("storeWrite",
 
 #' @rdname storeWrite
 #' @description
-#' igraph dispatch: extracts edges via `igraph::as_data_frame()` and the
-#' vertex universe via `V(g)$name`, then delegates to the data.table
-#' path. Directedness defaults to `igraph::is_directed(data)` if not
+#' igraph dispatch: extracts edges via `igraph::as_data_frame()`, the
+#' vertex universe via `V(g)$name` and the other vertex attributes as node
+#' attributes, then delegates to the data.table path. Directedness defaults to `igraph::is_directed(data)` if not
 #' explicitly passed. Used by GiottoClass's network setters when a
 #' giotto object has a gsource backend.
 setMethod("storeWrite",
@@ -386,6 +478,7 @@ setMethod("storeWrite",
              type = c("kNN", "sNN", "spatial"),
              directed = NULL,
              node_universe = NULL,
+             node_attrs = NULL,
              ...) {
         type <- match.arg(type)
         if (is.null(directed)) directed <- igraph::is_directed(data)
@@ -395,15 +488,12 @@ setMethod("storeWrite",
         )
         # Preserve isolated vertices: full vertex set comes from V(g),
         # not just unique(c(from, to)).
-        if (is.null(node_universe)) {
-            node_universe <- igraph::V(data)$name %null%
-                as.character(seq_len(igraph::vcount(data)))
-        }
-
+        v <- .igraph_nodes(data)
         storeWrite(store, edge_dt,
             type = type,
             directed = directed,
-            node_universe = node_universe,
+            node_universe = node_universe %null% v$node_id,
+            node_attrs = node_attrs %null% v$node_attrs,
             ...)
     }
 )
@@ -417,12 +507,14 @@ setMethod("storeWrite",
 #   - Caller is responsible for canonicalization. `directed` here is
 #     pure metadata — recorded on @directed for readers, never gates
 #     processing.
-.edge_storewrite_core <- function(store, edges, nodes, type, directed) {
+.edge_storewrite_core <- function(store, edges, nodes, node_attrs = NULL,
+        type, directed) {
     from <- to <- NULL  # NSE
 
     # Node i is node_ids[i]. Point networks, which would not fit here, are
     # built per patch rather than stored (adr/0028).
     node_ids <- as.character(nodes)
+    store <- .edge_write_node_attrs(store, node_ids, node_attrs)
 
     # --- substitute char -> int via match() ------------------------
     edges <- data.table::copy(edges)
@@ -451,7 +543,12 @@ setMethod("storeWrite",
     if (inherits(inp, "edgeDTInput")) {
         dt <- data.table::as.data.table(inp@params$data)
         # a given node set keeps nodes without edges
-        node_universe <- as.character(inp@node_ids %null%
+        nodes <- inp@nodes
+        if (is.data.frame(nodes)) {
+            return(list(edges = dt, node_ids = as.character(nodes$node_id),
+                node_attrs = nodes))
+        }
+        node_universe <- as.character(nodes %null%
             unique(c(dt[[inp@from_col]], dt[[inp@to_col]])))
         list(edges = dt, node_ids = node_universe)
 
@@ -460,9 +557,8 @@ setMethod("storeWrite",
         dt <- data.table::as.data.table(
             igraph::as_data_frame(g, what = "edges")
         )
-        node_universe <- igraph::V(g)$name %||%
-            as.character(seq_len(igraph::vcount(g)))
-        list(edges = dt, node_ids = node_universe)
+        v <- .igraph_nodes(g)
+        list(edges = dt, node_ids = v$node_id, node_attrs = v$node_attrs)
 
     } else if (inherits(inp, "nnSearchInput")) {
         nn <- inp@params$data
@@ -482,14 +578,16 @@ setMethod("storeWrite",
 }
 
 
-# STOREREAD — four output modes ####
+# STOREREAD — five output modes ####
 #
 # arrow       : lazy dataset, raw int IDs
 # arrowstream : nanoarrow_array_stream over that dataset, raw int IDs
 # tibble      : collected data.table, character IDs (from @node_ids)
-# igraph      : in-mem igraph; int internals + character V(g)$name
+# igraph      : in-mem igraph; int internals + character V(g)$name, plus
+#               the node attributes with minimal = FALSE
+# nodes       : data.table of the view's nodes, node_id + node attributes
 #
-# All four apply @ops first (subsetting). For tibble + igraph, the
+# All five apply @ops first (subsetting). For tibble + igraph, the
 # rank step uses match() on the subsetted edge set so the in-mem
 # materialized object only sees int32 IDs over the relevant subgraph.
 #
@@ -508,10 +606,15 @@ setMethod("storeWrite",
 #' @rdname storeRead
 setMethod("storeRead", signature(store = "parquetEdgeStore"),
     function(store,
-             output  = c("arrow", "arrowstream", "tibble", "igraph"),
+             output  = c("arrow", "arrowstream", "tibble", "igraph",
+                         "nodes"),
              minimal = TRUE,
              ...) {
         output <- match.arg(output)
+        if (output == "nodes") {
+            out <- .edge_node_table(store, .edge_active_ints(store))
+            return(out[, setdiff(names(out), "int_id"), with = FALSE])
+        }
 
         # Open the edges dataset via inherited queryableStore path,
         # then apply @ops manually (we don't extend parquetStore, so
@@ -550,7 +653,8 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
 
         # igraph
         .edge_to_igraph(edges_dt, store, directed = store@directed,
-                        universe = store@node_idx)
+                        universe = store@node_idx,
+                        attrs = !isTRUE(minimal))
     }
 )
 
@@ -563,7 +667,7 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
 .edge_node_ids <- function(x, i = NULL) {
     ids <- if (is.null(i)) x@node_ids else x@node_ids[i]
     prefix <- x@params$id_prefix
-    if (is.null(prefix)) return(ids)
+    if (is.null(prefix) || !length(ids)) return(ids)
     # GiottoClass owns the separator; an empty ID gives just "<prefix>::"
     paste0(remapCellIDs("", prefix = prefix), ids)
 }
@@ -583,7 +687,7 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
 # ids). Set V(g)$name from the node IDs so callers can address vertices
 # by their original character barcodes.
 .edge_to_igraph <- function(edges_dt, x, directed = FALSE,
-                            universe = integer(0)) {
+                            universe = integer(0), attrs = FALSE) {
     # Vertices come from the recorded selection when there is one, unioned
     # with whatever the edges reference. Inferring purely from edges is
     # right for a store read whole -- it is what keeps an in-memory graph
@@ -607,6 +711,10 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
         name = .edge_node_ids(x, used_ints),
         stringsAsFactors = FALSE
     )
+    if (isTRUE(attrs) && length(x@node_attrs)) {
+        a <- .edge_node_table(x, used_ints)
+        v_df <- cbind(v_df, as.data.frame(a[, x@node_attrs, with = FALSE]))
+    }
 
     igraph::graph_from_data_frame(edges_dt,
                                   directed = directed,
@@ -830,18 +938,21 @@ setMethod("[",
 #' @rdname spatIDs-generic
 #' @export
 setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
+    unique(.edge_node_ids(x, .edge_active_ints(x)))
+})
+
+# The int IDs of the nodes the store is a view of, ascending.
+.edge_active_ints <- function(x) {
     int_id <- from_id <- to_id <- NULL  # NSE
-    if (length(x@ops) == 0L) return(unique(.edge_node_ids(x)))
+    if (length(x@ops) == 0L) return(seq_along(x@node_ids))
 
     # A recorded vertex selection is the answer outright: it is what the
     # caller asked for, it needs no edge scan, and unlike the edge-derived
     # path below it still counts a vertex whose partners were dropped.
-    if (length(x@node_idx) > 0L) {
-        return(unique(.edge_node_ids(x, sort(unique(x@node_idx)))))
-    }
+    if (length(x@node_idx) > 0L) return(sort(unique(x@node_idx)))
 
-    # Subset is pending — read active edges (storeRead applies @ops),
-    # collect referenced int IDs, look up their character IDs.
+    # Subset is pending — read active edges (storeRead applies @ops) and
+    # collect the int IDs they reference.
     edges <- storeRead(x, output = "arrow")
     used <- dplyr::union(
         edges |> dplyr::select(int_id = from_id),
@@ -849,10 +960,8 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
     ) |>
         dplyr::collect() |>
         dplyr::pull(int_id)
-
-    if (length(used) == 0L) return(character(0L))
-    unique(.edge_node_ids(x, sort(unique(as.integer(used)))))
-})
+    sort(unique(as.integer(used)))
+}
 
 
 # DIM / SHOW ####

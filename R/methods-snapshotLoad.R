@@ -161,7 +161,8 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
 
 # GiottoDisk 0.0.0.11 keeps an edge store's node IDs in `@node_ids`. A store
 # saved before then has a `@nodes` handle to a node file instead; its IDs are
-# read from that file once, here. The file stays on disk.
+# read from that file once, here. The file stays on disk and keeps serving
+# any metadata columns it has, as node attributes.
 .update_edge_node_ids <- function(gobject) {
     walk <- function(x) {
         if (is.list(x) && !is.object(x)) return(lapply(x, walk))
@@ -185,12 +186,17 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
 .edge_store_from_node_file <- function(x) {
     if (methods::.hasSlot(x, "node_ids")) return(x)
     int_id <- node_id <- NULL  # NSE
-    nm <- arrow::open_dataset(file.path(x@path, "nodes")) |>
+    ds <- arrow::open_dataset(.edge_dir(x, "nodes"))
+    nm <- ds |>
         dplyr::select(int_id, node_id) |>
         dplyr::collect()
     attr(x, "nodes") <- NULL
     methods::slot(x, "node_ids", check = FALSE) <-
         as.character(nm$node_id[order(nm$int_id)])
+    # any other columns were node metadata: the file now serves them as the
+    # store's node attributes
+    methods::slot(x, "node_attrs", check = FALSE) <- setdiff(names(ds),
+        c("row_index", "node_id", "int_id", "source_id"))
     x
 }
 
