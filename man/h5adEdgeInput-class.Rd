@@ -6,9 +6,12 @@
 \description{
 Wraps cell x cell graphs under \verb{obsp/} of an \code{.h5ad} file for streaming
 into a \link[=parquetEdgeStore-class]{parquetEdgeStore}. With a distances matrix, its sparsity
-pattern is the edge set (a directed kNN) and the connectivity at the same
-cell pair is the weight. With connectivities alone, the upper triangle is
-the edge set of an undirected graph.
+pattern is the edge set (a directed kNN) and the weight follows Giotto's
+rule for the network type: \code{1 / (1 + distance)} for kNN and sNN,
+\code{1 / distance} for spatial. Connectivities given as well are kept as a
+\code{connectivity} column (0 where they omit a kNN pair). With connectivities
+alone, the upper triangle is the edge set of an undirected graph and the
+stored value is the weight.
 }
 \seealso{
 Other store types:

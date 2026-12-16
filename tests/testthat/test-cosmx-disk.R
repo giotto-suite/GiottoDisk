@@ -126,6 +126,72 @@ test_that("transcript coordinates and vendor cell assignment are kept", {
     expect_true("Membrane" %in% tx$CellComp)
 })
 
+test_that("the transcript writer bakes `scale` into the coordinates", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    p <- tempfile("cosmx_proj_")
+    dir.create(p)
+    r <- suppressWarnings(importCosMxDisk(d, backend = p, version = "v6"))
+    st <- r$load_transcripts(output = "store", scale = c(0.5, 0.25),
+                             verbose = FALSE)
+    expect_length(st@post_ops, 0L)
+    tx <- storeRead(st, output = "tibble")
+    hit <- tx[tx$cell == "c_1_2_1", ]
+    expect_setequal(hit$x_index, 0.5 * 5100)
+    expect_setequal(hit$y_index, 0.25 * c(99990, 100000))
+})
+
+test_that("micron = TRUE scales polygons, cell centers and transcripts", {
+    .cosmx_skip()
+    d <- .mk_cosmx_disk_dir(n_fov1 = 300L)
+    .mk_cosmx_tx(d)
+    withr::local_options(giottodisk.artifact_dump = tempfile("dump_"))
+    reader <- function(micron) {
+        p <- tempfile("cosmx_proj_")
+        dir.create(p)
+        suppressWarnings(importCosMxDisk(d, backend = p, version = "v6",
+                                         micron = micron))
+    }
+    gp <- suppressWarnings(suppressMessages(
+        reader(FALSE)$create_gobject(verbose = FALSE)))
+    gu <- suppressWarnings(suppressMessages(
+        reader(TRUE)$create_gobject(verbose = FALSE)))
+
+    sp <- GiottoClass::getSpatialLocations(gp, output = "data.table")
+    su <- GiottoClass::getSpatialLocations(gu, output = "data.table")
+    expect_identical(su$cell_ID, sp$cell_ID)
+    expect_equal(su[cell_ID == "c_1_2_1", c(sdimx, sdimy)],
+                 0.12028 * c(5100, 99990))
+    expect_equal(su$sdimy, 0.12028 * sp$sdimy)
+
+    pp <- GiottoClass::getPolygonInfo(gp, polygon_name = "cell",
+                                      return_giottoPolygon = FALSE)
+    pu <- GiottoClass::getPolygonInfo(gu, polygon_name = "cell",
+                                      return_giottoPolygon = FALSE)
+    expect_length(pu@post_ops, 0L)
+    expect_equal(as.vector(ext(pu)), 0.12028 * as.vector(ext(pp)))
+    vp <- data.table::as.data.table(pp, geom = "XY")
+    vu <- data.table::as.data.table(pu, geom = "XY")
+    expect_equal(nrow(vu), nrow(vp))
+    expect_equal(range(vu$y), 0.12028 * range(vp$y))
+    # the fixture cells are 20 x 20 px squares
+    au <- terra::expanse(pu)
+    au <- au[[which(vapply(au, is.numeric, logical(1L)))[[1L]]]]
+    expect_equal(au, rep(400 * 0.12028^2, length(au)))
+
+    r <- reader(TRUE)
+    st <- r$load_transcripts(output = "store", verbose = FALSE)
+    expect_length(st@post_ops, 0L)
+    tx <- storeRead(st, output = "tibble")
+    expect_setequal(tx[tx$cell == "c_1_2_1", ]$y_index,
+                    0.12028 * c(99990, 100000))
+    tx <- storeRead(r$load_transcripts(micron = FALSE, output = "store",
+                                       verbose = FALSE), output = "tibble")
+    expect_setequal(tx[tx$cell == "c_1_2_1", ]$y_index, c(99990, 100000))
+})
+
 test_that("the tx_file is converted to parquet once and reused", {
     .cosmx_skip()
     d <- .mk_cosmx_disk_dir(n_fov1 = 300L)

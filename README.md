@@ -36,13 +36,12 @@ To install the upstream packages explicitly:
 ```r
 remotes::install_github("drieslab/tilework")
 remotes::install_github("giotto-suite/GiottoUtils@dev")
-remotes::install_github("giotto-suite/GiottoClass@gsource")
-remotes::install_github("giotto-suite/Giotto@gsource")
+remotes::install_github("giotto-suite/GiottoClass@dev")
+remotes::install_github("giotto-suite/Giotto@dev")
 ```
 
 `GiottoVisuals` and `GiottoData` are not GiottoDisk dependencies — any branch
-that satisfies Giotto works. Note that Giotto's general integration branch is
-`suite_dev`, not `dev`, and it does **not** carry what GiottoDisk needs.
+that satisfies Giotto works.
 
 Why each pin exists, and what has to land upstream before it can be dropped,
 is in *Upstream branch pins* in `AGENTS.md`.

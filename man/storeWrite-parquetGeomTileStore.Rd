@@ -42,6 +42,7 @@
   split_geom_fmt = "poly_\%d",
   split_geom_sourcename = NULL,
   flip_vertical = FALSE,
+  scale = c(1, 1),
   write_param = list(),
   verbose = NULL,
   ...
@@ -70,6 +71,7 @@
   buffer_rows = NULL,
   compression = .parquet_compression(),
   dropcols = character(0L),
+  scale = c(1, 1),
   verbose = NULL,
   ...
 )
@@ -160,6 +162,10 @@ the original \code{poly_ID} values (duplicated per part of a multipart
 polygon). Default \code{NULL}.}
 
 \item{flip_vertical}{negate y, as the Xenium/Atera readers do}
+
+\item{scale}{\code{numeric} of length 1 or 2. Factors the x and y coordinates
+are multiplied by as they are written, e.g. pixels to microns. With
+\code{flip_vertical}, y is negated as well.}
 
 \item{fovs}{CosMx FOVs to write (\code{NULL} writes all)}
 

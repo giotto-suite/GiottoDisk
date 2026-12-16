@@ -39,16 +39,13 @@ GiottoDisk builds against **development branches** of the suite. `Remotes:` in
 
 | Package | Branch | Required because | Drop the pin when |
 |---|---|---|---|
-| `GiottoClass` | `gsource` | `analyzeData`, `reduceData`, `filterData` generics (all in `NAMESPACE` imports) and `labelProportionsParam` (`R/stream-labelProportions.R`) are gsource-only, as are `cellStatsParam` / `featStatsParam` (moved down from Giotto in 0.7.4). Floored at `>= 0.7.27`, which exports `extract_bin_overlap()` (`R/methods-aggregate.R` runs it on bin tiles) and gives `giottoBinPoints` the bin geometry slots `.binpoints_disk()` fills; `>= 0.7.28` for `objUID()`, which `snapshotSave()` records per snapshot. | those six are exported on `dev`. |
-| `Giotto` | `gsource` | The whole param layer dispatched on: `pcaParam` / `autoPcaParam` / `randomPcaParam` / `irlbaPcaParam` / `exactPcaParam`, `varParam`, `covLoessParam`, `covGroupsParam`, `scranMarkersParam`, `logNormParam`, `filterParam`, `smotifParam`, `localAutoCorParam` (with `local_autocor_values()`, `R/stream-localAutoCor.R`), `nmfParam` / `alsNmfParam` / `autoNmfParam` / `rcppmlNmfParam` (with `nmf_als_*()`, `R/stream-nmf.R`). Also the `backend =` argument on `importStereoSeq()` / `createGiottoStereoSeqObjectBin()` / `createGiottoStereoSeqObjectCell()`, which `tests/testthat/test-stereoseq-gef.R` calls — its `skip_if_not_installed("Giotto")` skips on an absent Giotto but *errors* on one predating that argument. Floored at `>= 4.3.10` in `Imports:` for the NMF family and its ALS helpers (`R/stream-nmf.R`), added in 4.3.10; before that, `>= 4.3.9` was for `localAutoCorParam` and `local_autocor_values()` (`R/stream-localAutoCor.R`); an earlier floor, `>= 4.3.1`, was for `smotifParam`, which `R/stream-motif.R` dispatches on: the motif layer landed after `gsource` reached 4.3.0, so a 4.3.0 install may lack it, and loading then fails with an S4 import error rather than a version message. (The floor also covers the `AteraReader` class `R/convenience-atera.R` subclasses, added in 4.2.4, which fails the same way.) | `suite_dev` exports them. |
+| `GiottoClass` | `dev` | `analyzeData`, `reduceData`, `filterData` generics (all in `NAMESPACE` imports) and `labelProportionsParam` (`R/stream-labelProportions.R`) are not on `main` yet, as are `cellStatsParam` / `featStatsParam` (moved down from Giotto in 0.7.4). Floored at `>= 0.7.27`, which exports `extract_bin_overlap()` (`R/methods-aggregate.R` runs it on bin tiles) and gives `giottoBinPoints` the bin geometry slots `.binpoints_disk()` fills; `>= 0.7.28` for `objUID()`, which `snapshotSave()` records per snapshot. | `main` catches up. |
+| `Giotto` | `dev` | The whole param layer dispatched on: `pcaParam` / `autoPcaParam` / `randomPcaParam` / `irlbaPcaParam` / `exactPcaParam`, `varParam`, `covLoessParam`, `covGroupsParam`, `scranMarkersParam`, `logNormParam`, `filterParam`, `smotifParam`, `localAutoCorParam` (with `local_autocor_values()`, `R/stream-localAutoCor.R`), `nmfParam` / `alsNmfParam` / `autoNmfParam` / `rcppmlNmfParam` (with `nmf_als_*()`, `R/stream-nmf.R`). Also the `backend =` argument on `importStereoSeq()` / `createGiottoStereoSeqObjectBin()` / `createGiottoStereoSeqObjectCell()`, which `tests/testthat/test-stereoseq-gef.R` calls — its `skip_if_not_installed("Giotto")` skips on an absent Giotto but *errors* on one predating that argument. Floored at `>= 4.3.10` in `Imports:` for the NMF family and its ALS helpers (`R/stream-nmf.R`), added in 4.3.10; before that, `>= 4.3.9` was for `localAutoCorParam` and `local_autocor_values()` (`R/stream-localAutoCor.R`); an earlier floor, `>= 4.3.1`, was for `smotifParam`, which `R/stream-motif.R` dispatches on: the motif layer landed after `gsource` reached 4.3.0, so a 4.3.0 install may lack it, and loading then fails with an S4 import error rather than a version message. (The floor also covers the `AteraReader` class `R/convenience-atera.R` subclasses, added in 4.2.4, which fails the same way.) | `main` catches up. |
 | `GiottoUtils` | `dev` | Suite convention; `dev` carries everything used. | `main` catches up. |
 | `tilework` | default | Hard `Imports:` dependency, `drieslab/tilework`, not on CRAN. | it ships to CRAN. |
 
-Two traps worth knowing:
+One trap worth knowing:
 
-- **Giotto has no `dev` branch.** Its general integration line is `suite_dev`,
-  which carries only `libraryNormParam` out of the list above. "Just use dev"
-  fails differently here than for GiottoClass.
 - `gramEigenPcaParam` looks upstream but is **GiottoDisk-owned** (`R/pca-param.R`).
   Do not go looking for it in Giotto.
 
@@ -77,10 +74,8 @@ R/
                             # expression: row_id, col_id, value, source_id)
   class-parquetEdgeStore.R  # parquetEdgeStore (graph edges) + edgeInput hierarchy
   class-fileInputs.R     # exprInput, mtxInput, tenxH5Input, cellbinGefInput, etc.
-  h5ad.R                 # AnnData .h5ad: h5adInput, h5adEdgeInput (obsp ->
-                         # parquetEdgeStore) and per-slot loaders (h5ad*);
-                         # loaders are temporary, see "Importers vs inputs"
-  convenience-h5ad.R     # importH5adDisk() / H5adDiskReader (temporary)
+  h5ad.R                 # AnnData .h5ad inputs: h5adInput, h5adEdgeInput (obsp ->
+                         # parquetEdgeStore); see "Importers vs inputs"
   class-gsource.R        # gsource, gDirSource
   methods-accessors.R    # [,j] indexing, [i, on] join, colnames, nrow, dim, ext, window
   methods-ops.R          # subset, rowSample, head, tail, unique, crop, window<-; .ptabular_apply_op()
@@ -211,10 +206,8 @@ ecosystem). GiottoDisk's part is the file-format **inputs** that stream a
 matrix or graph into a store (`h5adInput`, `h5adEdgeInput`, like
 `tenxH5Input`), which the engine calls when it builds a backed object.
 
-`importH5adDisk()`, `H5adDiskReader` and the `h5adCellMeta` /
-`h5adFeatMeta` / `h5adSpatLocs` / `h5adDimReds` / `h5adNetworks` loaders
-are temporary: remove them once GiottoConnect's `anndataToGiotto()` runs on
-the engine, and before the next release. Do not build new features on them.
+Decoding obs/var, obsm and uns, and assembling the object, is GiottoConnect's
+AnnData adapter (`anndataToGiotto()`); do not add AnnData loaders here.
 
 ### No row indexing
 Positional row indexing not supported — parquet is not row-addressable, and a 2B-row index

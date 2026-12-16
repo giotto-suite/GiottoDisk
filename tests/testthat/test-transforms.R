@@ -253,10 +253,19 @@ test_that("affine: every output reads the matrix pre-multiplied", {
         ord(unname(expected)), tolerance = 1e-9)
     expect_equal(ord(unname(terra::crds(storeRead(s2, output = "terra")))),
         ord(unname(expected)), tolerance = 1e-9)
+    vx <- storeRead(s2, output = "vertex_dt")
+    expect_equal(ord(unname(cbind(vx$x, vx$y))), ord(unname(expected)),
+        tolerance = 1e-9)
     expect_equal(as.vector(ext(s2, exact = TRUE)),
         c(xmin = min(expected[, 1]), xmax = max(expected[, 1]),
             ymin = min(expected[, 2]), ymax = max(expected[, 2])),
         tolerance = 1e-9)
+})
+
+test_that("a pending transform stops on an output it has no case for", {
+    s <- rescale(make_grid_pts(), fx = 2)
+    expect_error(.apply_post_ops(data.frame(), s@post_ops, "arrow"),
+        "no transform for output 'arrow'", fixed = TRUE)
 })
 
 test_that("snapshots saved before GiottoClass 0.8.0 keep pending transforms", {
