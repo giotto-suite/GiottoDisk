@@ -1,5 +1,5 @@
-# remapCellIDs() on stores: the prefix is recorded and applied on read; the
-# files are never rewritten.
+# remapCellIDs() on stores: IDs held in memory are rewritten, IDs in files
+# are prefixed on read; the files are never rewritten.
 
 .remap_edge_store <- function() {
     dt <- data.table::data.table(
@@ -37,9 +37,24 @@ test_that("an edge store matches incoming IDs in its prefixed form", {
     expect_length(spatIDs(r[c("a", "b")]), 0L)
 })
 
-test_that("an edge store is namespaced once", {
-    r <- remapCellIDs(NULL, .remap_edge_store(), prefix = "x")
-    expect_error(remapCellIDs(NULL, r, prefix = "y"), "already namespaced")
+test_that("an edge store's IDs are rewritten in memory, not on disk", {
+    s <- .remap_edge_store()
+    r <- remapCellIDs(NULL, s, prefix = "x")
+    expect_identical(r@node_ids, paste0("x::", s@node_ids))
+    expect_identical(r@path, s@path)  # same files
+    expect_null(r@params$id_prefix)
+})
+
+test_that("a loaded store namespaced before 0.0.0.12 folds its prefix in", {
+    s <- .remap_edge_store()
+    old <- s
+    old@params$id_prefix <- "x"  # as the read-time prefix recorded it
+    g <- GiottoClass::giotto()
+    g@spatial_network <- list(cell = list(net = methods::new(
+        "spatialNetworkObj", name = "net", network = old, spat_unit = "cell")))
+    up <- .update_edge_node_ids(g)@spatial_network$cell$net@network
+    expect_identical(up@node_ids, paste0("x::", s@node_ids))
+    expect_null(up@params$id_prefix)
 })
 
 test_that("a network subobject namespaces its backed network", {

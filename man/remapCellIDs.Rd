@@ -31,7 +31,8 @@
 \code{y}, namespaced
 }
 \description{
-Methods for \code{\link[GiottoClass:remapCellIDs]{GiottoClass::remapCellIDs()}}. The prefix is recorded on the
-store and applied when cell IDs are read; the files are not changed.
+Methods for \code{\link[GiottoClass:remapCellIDs]{GiottoClass::remapCellIDs()}}. IDs held in memory are
+rewritten; IDs in a store's files are prefixed as they are read. The files
+are not changed.
 }
 \keyword{internal}
