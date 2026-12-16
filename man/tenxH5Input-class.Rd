@@ -38,6 +38,7 @@ Other store types:
 \code{\link{parquetExprStore-class}},
 \code{\link{parquetStore-class}},
 \code{\link{tenxZarrInput-class}},
+\code{\link{unionParquetEdgeStore-class}},
 \code{\link{unionParquetExprStore-class}}
 }
 \concept{store types}

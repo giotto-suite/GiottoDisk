@@ -56,6 +56,7 @@ Other store constructors:
 \code{\link[=parquetStore]{parquetStore()}},
 \code{\link[=storeCreate]{storeCreate()}},
 \code{\link[=tenxH5Input]{tenxH5Input()}},
+\code{\link[=unionParquetEdgeStore]{unionParquetEdgeStore()}},
 \code{\link[=unionParquetExprStore]{unionParquetExprStore()}}
 }
 \concept{store constructors}

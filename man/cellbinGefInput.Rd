@@ -41,6 +41,7 @@ Other store constructors:
 \code{\link[=storeCreate]{storeCreate()}},
 \code{\link[=tenxH5Input]{tenxH5Input()}},
 \code{\link[=tenxZarrInput]{tenxZarrInput()}},
+\code{\link[=unionParquetEdgeStore]{unionParquetEdgeStore()}},
 \code{\link[=unionParquetExprStore]{unionParquetExprStore()}}
 }
 \concept{store constructors}

@@ -1,7 +1,7 @@
 Package: GiottoDisk
 Type: Package
 Title: Disk backed representations for Giotto
-Version: 0.0.0.12
+Version: 0.0.0.13
 Authors@R: c(
     person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -80,6 +80,8 @@ Collate:
     'class-fileInputs.R'
     'class-gsource.R'
     'class-parquetEdgeStore.R'
+    'methods-store_nostate.R'
+    'class-unionParquetEdgeStore.R'
     'class-viewCoordinator.R'
     'convenience-atera.R'
     'convenience-cosmx.R'
@@ -122,7 +124,6 @@ Collate:
     'methods-specialCols.R'
     'methods-storeInspect.R'
     'methods-storeRead.R'
-    'methods-store_nostate.R'
     'methods-transforms.R'
     'pca-param.R'
     'stream-binarize.R'

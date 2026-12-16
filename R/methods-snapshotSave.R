@@ -564,8 +564,8 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 # compound) store. Used by the spatial-store detectors where direct
 # @uid access fails for union stores (which have @stores, not @uid).
 .ss_store_uids <- function(x) {
-    if (inherits(x, "unionParquetStore") ||
-        inherits(x, "unionParquetExprStore")) {
+    if (inherits(x, c("unionParquetStore", "unionParquetExprStore",
+        "unionParquetEdgeStore"))) {
         return(unlist(lapply(x@stores, .ss_store_uids)))
     }
     if (inherits(x, "fileStore")) return(x@uid)
