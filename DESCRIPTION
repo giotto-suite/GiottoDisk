@@ -25,7 +25,7 @@ Imports:
     digest,
     dplyr,
     Giotto (>= 4.3.10),
-    GiottoClass (>= 0.8.11),
+    GiottoClass (>= 0.8.13),
     GiottoUtils (>= 0.2.9),
     igraph,
     jsonlite,
