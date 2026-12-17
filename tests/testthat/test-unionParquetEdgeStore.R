@@ -106,9 +106,9 @@ test_that("edge columns and node attributes missing from a member are NA", {
         c(1, NA))
 })
 
-test_that("remapCellIDs namespaces every member", {
+test_that("remapIDs namespaces every member", {
     x <- .ue_pair()
-    r <- remapCellIDs(NULL, x$u, prefix = "s")
+    r <- remapIDs(NULL, x$u, namespace = "s")
     expect_identical(r@node_ids, paste0("s::", x$u@node_ids))
     expect_identical(r@stores[[2L]]@node_ids, paste0("s::", x$b@node_ids))
     expect_setequal(spatIDs(r[c("s::a1", "s::a2")]), c("s::a1", "s::a2"))

@@ -67,7 +67,7 @@ unionParquetEdgeStore <- function(stores) {
         use.names = FALSE)
     if (anyDuplicated(node_ids)) {
         stop(site, " node IDs repeat across members; namespace them first ",
-            "(remapCellIDs())", call. = FALSE)
+            "(remapIDs())", call. = FALSE)
     }
     offs <- .edge_offsets(stores)
     # a member read through a view of its own keeps it: the union's vertex
@@ -173,14 +173,16 @@ setMethod("rbind2", signature("parquetEdgeStore", "parquetEdgeStore"),
 
 # IDS / VAULT ####
 
-#' @rdname remapCellIDs
+#' @rdname remapIDs
 #' @export
-setMethod("remapCellIDs", signature(x = "ANY", y = "unionParquetEdgeStore"),
-    function(x, y, prefix, ...) {
+setMethod("remapIDs", signature(x = "ANY", y = "unionParquetEdgeStore"),
+    function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
+        if (ids != "cell") return(y)
         y@stores <- lapply(y@stores, function(s) {
-            remapCellIDs(x, s, prefix = prefix)
+            remapIDs(x, s, namespace = namespace, rename = rename, ids = ids)
         })
-        y@node_ids <- remapCellIDs(y@node_ids, prefix = prefix)
+        y@node_ids <- remapIDs(y@node_ids, namespace = namespace,
+            rename = rename)
         y
     }
 )

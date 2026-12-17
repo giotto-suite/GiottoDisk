@@ -278,6 +278,8 @@ setMethod(".show_info", signature("unionParquetExprStore"), function(object, .pr
         "multiply" = sprintf("x %s", .format_axis_payload(step$factors, step$axis)),
         "add"      = sprintf("+ %s", .format_axis_payload(step$terms, step$axis)),
         "log"           = sprintf("base = %g", step$base %null% 2),
+        "id_prefix" = sprintf("%s: '%s'", step$col, step$prefix),
+        "id_rename" = sprintf("%s: %d IDs", step$col, length(step$map)),
         "transform" = {
             aff <- step$affine2d
             parts <- character(0L)

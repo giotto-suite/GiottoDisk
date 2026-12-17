@@ -116,6 +116,10 @@ setMethod("storeRead", signature("queryableStore"), function(store,
         atab <- .op_id_prefix(atab,
             list(col = col, prefix = store@params$prefix_cols[[col]]))
     }
+    for (col in names(store@params$rename_cols)) {
+        atab <- .op_id_rename(atab,
+            list(col = col, map = store@params$rename_cols[[col]]))
+    }
     if (!is.null(fields)) {
         atab <- dplyr::select(atab, dplyr::all_of(fields))
     }
@@ -1445,32 +1449,34 @@ sd_view_ref <- function(sdf) {
     }
 
     # The chain compiles to one flat SELECT, whose WHERE reads the columns as
-    # stored. An `id_prefix` op is applied by wrapping that SELECT. An op
-    # after it that reads the prefixed column starts a new stage: the query
-    # so far, prefix applied, becomes the FROM of the next SELECT, which the
-    # engines inline into one plan rather than materialize.
+    # stored. An `id_prefix` or `id_rename` op is applied by wrapping that
+    # SELECT. An op after it that reads the changed column starts a new stage:
+    # the query so far, IDs changed, becomes the FROM of the next SELECT,
+    # which the engines inline into one plan rather than materialize.
     from_sql <- sprintf('"%s"', base_view_name)
     alias <- base_view_name
     n_stage <- 1L
     distinct_cols <- NULL
     limit_n <- NULL
-    prefixed <- list()
+    id_ops <- list()
     for (op in store@ops) {
-        if (length(intersect(names(prefixed), .op_cols_read(op))) > 0L) {
+        changed <- vapply(id_ops, `[[`, character(1L), "col")
+        if (length(intersect(changed, .op_cols_read(op))) > 0L) {
             inner <- .sql_stage_select(from_sql, where_clauses,
                 .sql_select_cols(distinct_cols), limit_n)
-            inner <- .sql_wrap_id_prefix(inner, prefixed,
-                projected = distinct_cols)
+            inner <- .sql_wrap_id_ops(inner, id_ops,
+                projected = distinct_cols, register_id_fn = register_id_fn)
             n_stage <- n_stage + 1L
             alias <- sprintf("_stage%d", n_stage)
             from_sql <- sprintf('(%s) AS "%s"', inner, alias)
             where_clauses <- character(0L)
             distinct_cols <- NULL
             limit_n <- NULL
-            prefixed <- list()
+            id_ops <- list()
         }
         switch(op$type,
-            "id_prefix" = prefixed[[op$col]] <- op$prefix,
+            "id_prefix" = ,
+            "id_rename" = id_ops <- c(id_ops, list(op)),
             "filter"   = where_clauses <- c(where_clauses,
                 .r_expr_to_sql(op$expr, register_id_fn)),
             "head"     = limit_n <- op$n,
@@ -1528,8 +1534,9 @@ sd_view_ref <- function(sdf) {
     }
     inner_sql <- .sql_stage_select(from_sql, where_clauses, select_sql,
         limit_n)
-    .sql_wrap_id_prefix(inner_sql, prefixed,
-        projected = distinct_cols %||% lazy_fields)
+    .sql_wrap_id_ops(inner_sql, id_ops,
+        projected = distinct_cols %||% lazy_fields,
+        register_id_fn = register_id_fn)
 }
 
 # One stage of the compiled chain.
@@ -1551,19 +1558,32 @@ sd_view_ref <- function(sdf) {
     paste("DISTINCT", paste(sprintf('"%s"', distinct_cols), collapse = ", "))
 }
 
-# Wrap a finished SELECT so each prefixed column comes out with its prefix.
-# `projected`: the columns the SELECT keeps, or NULL for all of them.
-.sql_wrap_id_prefix <- function(inner_sql, prefixed, projected = NULL) {
-    if (!is.null(projected)) prefixed <- prefixed[names(prefixed) %in% projected]
-    if (length(prefixed) == 0L) return(inner_sql)
-    cols <- names(prefixed)
-    repl <- vapply(cols, function(col) {
-        sprintf("('%s' || \"%s\") AS \"%s\"",
-            gsub("'", "''", prefixed[[col]], fixed = TRUE), col, col)
-    }, character(1L))
-    sprintf('SELECT * EXCLUDE (%s), %s FROM (%s) AS "_id_prefix"',
-        paste(sprintf('"%s"', cols), collapse = ", "),
-        paste(repl, collapse = ", "), inner_sql)
+# Wrap a finished SELECT so its ID columns come out changed by `id_ops`, in
+# order: a prefix concatenated, a rename joined to its map (registered as a
+# view, as an `id_filter`'s IDs are). `projected`: the columns the SELECT
+# keeps, or NULL for all of them.
+.sql_wrap_id_ops <- function(inner_sql, id_ops, projected = NULL,
+                             register_id_fn) {
+    out <- inner_sql
+    for (k in seq_along(id_ops)) {
+        op <- id_ops[[k]]
+        if (!is.null(projected) && !op$col %in% projected) next
+        col <- sprintf('"%s"', op$col)
+        alias <- sprintf('"_id_op%d"', k)
+        out <- if (identical(op$type, "id_prefix")) {
+            sprintf("SELECT * EXCLUDE (%s), ('%s' || %s) AS %s FROM (%s) AS %s",
+                col, gsub("'", "''", op$prefix, fixed = TRUE), col, col,
+                out, alias)
+        } else {
+            lut <- register_id_fn(.id_rename_table(op$map))
+            sprintf(paste0('SELECT %s.* EXCLUDE (%s), COALESCE("%s"."_id_new", ',
+                '%s.%s) AS %s FROM (%s) AS %s LEFT JOIN "%s" ON %s.%s = ',
+                '"%s"."_id_old"'),
+                alias, col, lut, alias, col, col, out, alias, lut, alias, col,
+                lut)
+        }
+    }
+    out
 }
 
 # The columns an op reads: where the SQL compile starts a new stage.
@@ -1759,7 +1779,8 @@ sd_view_ref <- function(sdf) {
             # spat_relate needs the `geom` column materialized so the arrow
             # path can build a SpatVector and call terra::relate.
             "spat_relate" = "geom",
-            "id_prefix" = op$col,
+            "id_prefix" = ,
+            "id_rename" = op$col,
             character(0L)
         )
     })

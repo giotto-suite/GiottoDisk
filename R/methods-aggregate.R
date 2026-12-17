@@ -888,8 +888,12 @@ setMethod("overlapToMatrix", signature("overlapPointDisk"),
             feat_ids <- GiottoUtils::mixedsort(feat_ids)
             cell_ids <- GiottoUtils::mixedsort(cell_ids)
         }
+        # the files hold the IDs as stored, before any rename
+        renames <- x@data@params$rename_cols
         .overlap_to_pestore_duckdb(x@data, feat_ids, cell_ids,
-            count_col = count_col, path = path, expr = expr)
+            count_col = count_col, path = path, expr = expr,
+            stored_feat = .stored_ids(feat_ids, renames$feat_ID),
+            stored_cell = .stored_ids(cell_ids, renames$poly_ID))
     } else {
         overlapToMatrix(x@data,
             path = path,
@@ -1043,7 +1047,9 @@ setMethod("overlapToMatrix", signature("queryableStore"),
 # rest of the overlap. With `expr` (bin points), `feat_ID` is a bin's row_id
 # there, and the bins' counts are summed per polygon.
 .overlap_to_pestore_duckdb <- function(store, feat_ids, cell_ids,
-                                       count_col = NULL, path, expr = NULL) {
+                                       count_col = NULL, path, expr = NULL,
+                                       stored_feat = feat_ids,
+                                       stored_cell = cell_ids) {
     if (!dir.exists(path)) dir.create(path, recursive = TRUE)
     pe <- parquetExprStore(
         path     = normalizePath(path),
@@ -1061,11 +1067,11 @@ setMethod("overlapToMatrix", signature("queryableStore"),
     fwd <- function(p) gsub("'", "''", gsub("\\\\", "/", p))
     DBI::dbExecute(conn, sprintf("SET temp_directory = '%s'", fwd(spill_dir)))
     duckdb::duckdb_register(conn, "gd_cell_lut",
-        data.frame(poly_ID = cell_ids, j = seq_along(cell_ids)))
+        data.frame(poly_ID = stored_cell, j = seq_along(cell_ids)))
 
     if (is.null(expr)) {
         duckdb::duckdb_register(conn, "gd_feat_lut",
-            data.frame(feat_ID = feat_ids, i = seq_along(feat_ids)))
+            data.frame(feat_ID = stored_feat, i = seq_along(feat_ids)))
         value_sql <- if (is.null(count_col)) "count(*)" else
             sprintf('sum(o."%s")', count_col)
         feat_sql <- "JOIN gd_feat_lut AS f ON o.feat_ID = f.feat_ID"
