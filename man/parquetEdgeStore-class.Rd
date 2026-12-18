@@ -22,14 +22,17 @@ On-disk layout:
 
 \if{html}{\out{<div class="sourceCode">}}\preformatted{<store_root>/                  # @path
 ├── edges/                     # arrow::open_dataset reads here
-│   └── *.parquet              # single file today; hive-partitioned later
+│   └── source_id=<uid>/
+│       └── *.parquet
 └── nodes/                     # auto-derived sidecar
-    └── *.parquet
+    └── source_id=<uid>/
+        └── *.parquet
 }\if{html}{\out{</div>}}
 
-Both subdirs are read via \code{arrow::open_dataset}, which handles
-file-or-dir transparently — extending to \verb{source_id=<uid>} hive
-partitions for rbind support is a write-time change only.
+Both datasets are partitioned by the edge store's \verb{@uid}, as every other
+parquet store is. \code{source_id} lives only in the path, so it costs no
+space on disk, and it tells the stores of a combined network apart: each
+keeps its own \code{int_id}s, resolved through its own nodes.
 
 Node sidecar schema (lives at \verb{<store_root>/nodes/}):\tabular{llll}{
    Column \tab Type \tab Required \tab Meaning \cr

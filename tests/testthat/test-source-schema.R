@@ -224,7 +224,7 @@ describe("sourceUpdate", {
         expect_error(sourcePrune(x$src), "sourceUpdate")
 
         sourceUpdate(x$td)
-        expect_identical(sourceSchema(x$td)$version, 4L)
+        expect_identical(sourceSchema(x$td)$version, .GDSRC_SCHEMA_VERSION)
         expect_identical(x$src[x$u, "giottosave"], "late.abcdefgh")
     })
 
@@ -240,11 +240,39 @@ describe("sourceUpdate", {
         sourceUpdate(x$td)
         file.copy(keep, v3) # as if the run stopped before removing them
 
-        expect_identical(sourceSchema(x$td)$version, 4L)
+        expect_identical(sourceSchema(x$td)$version, .GDSRC_SCHEMA_VERSION)
         expect_error(.gdsrc_json_consolidate(x$td), "older GiottoDisk")
         sourceUpdate(x$td)
         expect_length(.gdsrc_v3_versions(x$td), 0L)
         expect_identical(x$src[x$u, "giottosave"], "late.abcdefgh")
+    })
+
+    it("moves a v4 edge store's flat files under its source_id", {
+        td <- tempfile("schema_v4_")
+        on.exit(unlink(td, recursive = TRUE), add = TRUE)
+        src <- gDirSource(td)
+        g <- igraph::make_graph(c("a", "b", "b", "c"), directed = FALSE)
+        net <- sourceWrite(src, g, type = "spatial")
+        before <- storeRead(net, output = "tibble")
+        # as a v4 GiottoDisk wrote it: one flat file in each dataset
+        for (d in c("edges", "nodes")) {
+            part <- file.path(net@path, d, paste0("source_id=", net@uid))
+            f <- list.files(part, full.names = TRUE)
+            file.rename(f, file.path(net@path, d, paste0(d, ".parquet")))
+            unlink(part, recursive = TRUE)
+        }
+        .gdsrc_write_stub(td, version = 4L)
+        expect_false(sourceSchema(td)$supported)
+
+        sourceUpdate(td)
+        expect_identical(sourceSchema(td)$version, .GDSRC_SCHEMA_VERSION)
+        for (d in c("edges", "nodes")) {
+            expect_true(file.exists(file.path(net@path, d,
+                paste0("source_id=", net@uid), paste0(d, ".parquet"))))
+        }
+        expect_identical(storeRead(net, output = "tibble"), before)
+        sourceUpdate(td) # a rerun has nothing left to move
+        expect_identical(storeRead(net, output = "tibble"), before)
     })
 
     it("leaves a current project alone", {

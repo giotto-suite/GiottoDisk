@@ -87,7 +87,8 @@ test_that("the kNN streams without self-loops, weighted 1 / (1 + distance), conn
     st <- sourceWrite(gsrc, inp, store_type = "parquetEdge", type = "kNN")
     expect_true(st@directed)
     expect_identical(st@n_edges, as.numeric(length(fx$nb)))
-    expect_gt(length(list.files(file.path(st@path, "edges"))), 1L)
+    expect_gt(length(list.files(file.path(st@path, "edges",
+        paste0("source_id=", st@uid)), pattern = "\\.parquet$")), 1L)
 
     got <- data.table::as.data.table(storeRead(st, output = "tibble"))
     data.table::setnames(got, c("from_id", "to_id"), c("from", "to"))

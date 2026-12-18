@@ -192,11 +192,10 @@ setMethod("sourceAdopt", signature("gDirSource", "fileStore"),
 setMethod("sourceAdopt", signature("gDirSource", "parquetEdgeStore"),
     function(src, store, meta = NULL, giottosave = NULL, depends = NULL, ...) {
     store <- callNextMethod() # fileStore: moves files, updates @path
-    nodes_path <- file.path(store@path, "nodes")
     if (is.null(store@nodes)) {
-        store@nodes <- parquetStore(path = nodes_path)
+        store@nodes <- .edge_nodes_store(store)
     } else {
-        store@nodes@path <- nodes_path
+        store@nodes@path <- .edge_dir(store, "nodes")
     }
     store
 })

@@ -360,9 +360,10 @@ snapshotSave(g@source, g)
 g <- snapshotLoad("~/projects/my_atlas")
 ```
 
-The store directory contains `edges/` and `nodes/` subdirectories;
-future hive-partitioned writes (e.g. `edges/source_id=<uid>/...`)
-drop in without changing the read API.
+The store directory contains `edges/` and `nodes/` subdirectories, each
+holding its files under `source_id=<uid>/`, the store's own uid, as every
+other parquet store does. The uid is only in the path, never a column of the
+files.
 
 ## When to use `parquetEdgeStore` vs in-memory igraph
 
