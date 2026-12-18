@@ -1,3 +1,10 @@
+# GiottoDisk 0.0.0.12
+
+## changes
+- `remapCellIDs()` on an edge store rewrites `@node_ids`, as it does an
+  expression store's `@cell_ids`, instead of recording a prefix applied on
+  every read. A store saved with a recorded prefix has it folded in on load.
+
 # GiottoDisk 0.0.0.11
 
 ## breaking changes

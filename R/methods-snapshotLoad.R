@@ -168,7 +168,8 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
         if (is.list(x) && !is.object(x)) return(lapply(x, walk))
         if (isS4(x) && methods::.hasSlot(x, "network") &&
             inherits(x@network, "parquetEdgeStore")) {
-            x@network <- .edge_store_from_node_file(x@network)
+            x@network <- .edge_fold_id_prefix(
+                .edge_store_from_node_file(x@network))
         }
         x
     }
@@ -181,6 +182,15 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
         methods::slot(gobject, sl) <- walk(methods::slot(gobject, sl))
     }
     gobject
+}
+
+# Before 0.0.0.12 a namespaced edge store kept its prefix in
+# `@params$id_prefix` and applied it on read; it is folded into the IDs.
+.edge_fold_id_prefix <- function(x) {
+    prefix <- x@params$id_prefix
+    if (is.null(prefix)) return(x)
+    x@params$id_prefix <- NULL
+    remapCellIDs(NULL, x, prefix = prefix)
 }
 
 .edge_store_from_node_file <- function(x) {

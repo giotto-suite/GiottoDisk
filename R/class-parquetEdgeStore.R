@@ -659,17 +659,11 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
 )
 
 
-# The node IDs as the store presents them, for int IDs `i` (all when NULL).
-# A store namespaced by remapCellIDs() records the prefix in
-# `@params$id_prefix` and leaves `@node_ids` as written, so every read of a
-# node ID -- returned to a caller, or matched against IDs a caller passed in
-# -- goes through here.
+# The node IDs of int IDs `i` (all when NULL). Every read of a node ID --
+# returned to a caller, or matched against IDs a caller passed in -- goes
+# through here, so a combined store can answer it across its members.
 .edge_node_ids <- function(x, i = NULL) {
-    ids <- if (is.null(i)) x@node_ids else x@node_ids[i]
-    prefix <- x@params$id_prefix
-    if (is.null(prefix) || !length(ids)) return(ids)
-    # GiottoClass owns the separator; an empty ID gives just "<prefix>::"
-    paste0(remapCellIDs("", prefix = prefix), ids)
+    if (is.null(i)) x@node_ids else x@node_ids[i]
 }
 
 # Replace int_id columns with character node IDs.

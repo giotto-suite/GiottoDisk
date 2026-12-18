@@ -1,25 +1,16 @@
 # Namespacing a store's cell IDs ([GiottoClass::remapCellIDs()]).
 #
-# Stored IDs are never rewritten. The store records the prefix in
-# `@params$id_prefix` and applies it wherever cell IDs are read, including
-# where IDs a caller passes in are matched against stored ones. A store is
-# namespaced once: the multi reads it from an unprefixed child, so a second
-# prefix means a caller remapped something already global.
-
-.store_set_id_prefix <- function(y, prefix) {
-    if (!is.null(y@params$id_prefix)) {
-        stop(sprintf(paste0("[remapCellIDs] this %s is already namespaced ",
-            "as '%s'"), class(y)[[1L]], y@params$id_prefix), call. = FALSE)
-    }
-    y@params$id_prefix <- prefix
-    y
-}
+# The files are never rewritten. A store that keeps its IDs in memory -- an
+# edge store's `@node_ids`, an expression store's `@cell_ids` -- has them
+# rewritten like any in-memory object. A store whose IDs are a column of its
+# files queues an `id_prefix` op instead, applied as it is read.
 
 #' @rdname remapCellIDs
 #' @title Namespace a store's cell IDs
 #' @description
-#' Methods for [GiottoClass::remapCellIDs()]. The prefix is recorded on the
-#' store and applied when cell IDs are read; the files are not changed.
+#' Methods for [GiottoClass::remapCellIDs()]. IDs held in memory are
+#' rewritten; IDs in a store's files are prefixed as they are read. The files
+#' are not changed.
 #' @param x subobject holding `y`
 #' @param y store
 #' @param prefix character. The sample name
@@ -28,7 +19,10 @@
 #' @keywords internal
 #' @export
 setMethod("remapCellIDs", signature(x = "ANY", y = "parquetEdgeStore"),
-    function(x, y, prefix, ...) .store_set_id_prefix(y, prefix)
+    function(x, y, prefix, ...) {
+        y@node_ids <- remapCellIDs(y@node_ids, prefix = prefix)
+        y
+    }
 )
 
 # An expression store keeps its cell IDs in memory (`@cell_ids`); the files
