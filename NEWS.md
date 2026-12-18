@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.15
+
+## new
+- `spatValues(output =)` on a disk-backed object returns its values as a lazy `"duckdb"` table or `"arrow"` query (GiottoClass 0.8.14). A polygon store's geometry (`"geom"`, as WKB) stays lazy and is joined with in-memory values in the engine; `"duckdb"` applies a pending transform, and `"arrow"` refuses geometry with one pending. `"data.table"` reads the geometry of at most `giottodisk.geom_max_rows` (1e6) polygons into memory. `"sedona"` is not available yet.
+
 # GiottoDisk 0.0.0.14
 
 ## changes

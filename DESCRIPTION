@@ -1,7 +1,7 @@
 Package: GiottoDisk
 Type: Package
 Title: Disk backed representations for Giotto
-Version: 0.0.0.14
+Version: 0.0.0.15
 Authors@R: c(
     person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -25,7 +25,7 @@ Imports:
     digest,
     dplyr,
     Giotto (>= 4.3.10),
-    GiottoClass (>= 0.8.13),
+    GiottoClass (>= 0.8.14),
     GiottoUtils (>= 0.2.13),
     igraph,
     jsonlite,
@@ -125,6 +125,7 @@ Collate:
     'methods-storeInspect.R'
     'methods-storeRead.R'
     'methods-transforms.R'
+    'methods-valuesCarrier.R'
     'pca-param.R'
     'stream-binarize.R'
     'stream-crossprod.R'
