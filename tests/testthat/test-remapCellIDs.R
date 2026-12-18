@@ -157,7 +157,7 @@ test_that("a backed overlap prefixes its poly IDs and its store", {
     ov <- calculateOverlap(parquetGeomStore() |> storeWrite(polys), pts)
     expect_s4_class(ov, "overlapPointDisk")
 
-    out <- remapCellIDs(giottoPolygon(), ov, prefix = "a")
+    out <- remapCellIDs(GiottoClass::giottoPolygon(), ov, prefix = "a")
     expect_setequal(out@spat_ids, c("a::p1", "a::p2"))
     got <- dplyr::collect(storeRead(out@data, output = "query"))
     expect_true(all(startsWith(got[[ov@poly_id_col]], "a::")))
@@ -176,13 +176,17 @@ test_that("a multi reads disk-backed polygons narrowed and namespaced", {
     }
     mg <- suppressWarnings(GiottoClass::createGiottoMulti(list(a = mk(),
         b = mk())))
+    # named outright: the children hold no feat_type, and subset() otherwise
+    # asks the mapping for a default one
     mg <- suppressMessages(GiottoClass::subset(mg,
-        cells = c("a::c1", "a::c2", "b::c3")))
-    gps <- GiottoClass::getPolygonInfo(mg, return_giottoPolygon = TRUE)
+        cells = c("a::c1", "a::c2", "b::c3"), spat_unit = "cell",
+        feat_type = "rna"))
+    gps <- GiottoClass::getPolygonInfo(mg, return_giottoPolygon = TRUE,
+        per_sample = TRUE)
     expect_setequal(spatIDs(gps$a, use_cache = FALSE), c("a::c1", "a::c2"))
     expect_setequal(spatIDs(gps$b, use_cache = FALSE), "b::c3")
     # the default output is the store itself
-    sv <- GiottoClass::getPolygonInfo(mg)
+    sv <- GiottoClass::getPolygonInfo(mg, per_sample = TRUE)
     expect_s4_class(sv$a, "parquetGeomBase")
     expect_setequal(spatIDs(sv$a), c("a::c1", "a::c2"))
 })

@@ -216,14 +216,15 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 # Centroids for the crop steps, in the predicate frame. Only the fetch is
 # local -- a backed `@coordinates` must be read first -- and the predicate is
 # GiottoClass's `spatRelate()`, so both backends answer the same question.
-# On a multi, the getter already returns `<sample>::` cell_IDs, the joint
-# vocabulary.
+# On a multi, each sample's locations are read in their own frame
+# (`per_sample = TRUE`) with `<sample>::` cell_IDs, the joint vocabulary.
 #
 #' @keywords internal
 #' @noRd
 .projected_points <- function(gobject, space, spat_unit = NULL) {
-    sl <- tryCatch(GiottoClass::getSpatialLocations(gobject,
-        output = "spatLocsObj", spat_unit = spat_unit),
+    read_args <- list(gobject, output = "spatLocsObj", spat_unit = spat_unit)
+    if (inherits(gobject, "giottoMulti")) read_args$per_sample <- TRUE
+    sl <- tryCatch(do.call(GiottoClass::getSpatialLocations, read_args),
         error = function(e) NULL)
     if (is.null(sl)) return(NULL)
 
