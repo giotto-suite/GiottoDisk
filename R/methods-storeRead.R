@@ -1516,11 +1516,14 @@ sd_view_ref <- function(sdf) {
                 # view, returns its name; this helper builds the correlated
                 # EXISTS subquery on the join keys.
                 id_view_name <- register_id_fn(op$ids_tab)
-                keys <- unname(op$by)
-                join_conds <- vapply(keys, function(k) {
-                    sprintf('"%s"."%s" = "%s"."%s"',
-                        id_view_name, k, alias, k)
-                }, FUN.VALUE = character(1L))
+                # `by` reads as in dplyr: a name is the store's column, its
+                # value the ids table's (a view keeps a polygon store's
+                # poly_ID by cell_ID)
+                id_keys <- unname(op$by)
+                store_keys <- names(op$by) %||% id_keys
+                store_keys[!nzchar(store_keys)] <- id_keys[!nzchar(store_keys)]
+                join_conds <- sprintf('"%s"."%s" = "%s"."%s"',
+                    id_view_name, id_keys, alias, store_keys)
                 where_clauses <- c(where_clauses, sprintf(
                     'EXISTS (SELECT 1 FROM "%s" WHERE %s)',
                     id_view_name, paste(join_conds, collapse = " AND ")
