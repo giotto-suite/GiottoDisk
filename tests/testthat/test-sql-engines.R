@@ -402,3 +402,23 @@ test_that("sedonadb: spatRelate and overlap run on stores with a CRS", {
         output = "tibble")
     expect_equal(sort(paste(ov$poly_ID, ov$feat_ID)), c("a f", "b g", "b g"))
 })
+
+test_that("duckdb: a union geometry store compiles the native scan", {
+    skip_if_not_installed("duckdb")
+    a <- parquetGeomStore() |> storeWrite(make_pts(5))
+    b <- parquetGeomStore() |> storeWrite(make_pts(3))
+    u <- spatShift(rbind2(a, b), dx = 100)
+    # no conn needed: the Arrow bridge required one
+    x <- storeRead(u, output = "duckdb")
+    con <- x$src$con
+    types <- DBI::dbGetQuery(con, sprintf('DESCRIBE SELECT * FROM "%s"',
+        dbplyr::remote_name(x)))
+    expect_identical(types$column_type[types$column_name == "geom"],
+        "GEOMETRY")
+    q <- DBI::dbGetQuery(con, sprintf(
+        'SELECT ST_X(geom) AS x FROM "%s"', dbplyr::remote_name(x)))
+    expect_equal(nrow(q), 8L)
+    # the pending shift is applied, as it is for a single store
+    ref <- terra::crds(storeRead(u, output = "terra"))[, "x"]
+    expect_equal(sort(q$x), sort(unname(ref)))
+})
