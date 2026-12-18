@@ -1,3 +1,11 @@
+# GiottoDisk 0.0.0.13
+
+## new features
+- `unionParquetEdgeStore()`, also reached by `rbind2()` on two edge stores,
+  reads several networks as one, the disjoint union of their graphs, without
+  rewriting them. It narrows, reads and is adopted into a project like any
+  edge store, and a multi's networks of several samples merge into one.
+
 # GiottoDisk 0.0.0.12
 
 ## changes

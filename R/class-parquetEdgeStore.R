@@ -235,6 +235,9 @@ setMethod("initialize", signature("parquetEdgeStore"),
     out <- data.table::data.table(int_id = i, node_id = .edge_node_ids(x, i))
     cols <- intersect(cols, x@node_attrs)
     if (!length(cols) || !length(i)) return(out)
+    if (methods::.hasSlot(x, "stores")) {
+        return(cbind(out, .edge_union_node_attrs(x, i, cols)))
+    }
     a <- arrow::open_dataset(.edge_dir(x, "nodes")) |>
         dplyr::select(dplyr::all_of(c("int_id", cols))) |>
         dplyr::filter(int_id %in% !!i) |>
@@ -623,40 +626,45 @@ setMethod("storeRead", signature(store = "parquetEdgeStore"),
         for (op in store@ops) {
             ds <- .ptabular_apply_op(ds, op)
         }
-
-        if (output == "arrow") return(ds)
-
-        # `source_id` comes from the partition path; it keys stores within a
-        # combined read and means nothing once the IDs are resolved
-        if ("source_id" %in% names(ds)) {
-            ds <- dplyr::select(ds, -dplyr::all_of("source_id"))
-        }
-
-        # Narrow to the edge columns for the two outputs whose consumer
-        # cannot reshape afterwards: an igraph, and a stream already in the
-        # hands of a foreign reader.
-        if (output %in% c("igraph", "arrowstream") && isTRUE(minimal)) {
-            keep <- c("from_id", "to_id")
-            if ("weight" %in% names(ds)) keep <- c(keep, "weight")
-            ds <- dplyr::select(ds, dplyr::all_of(keep))
-        }
-
-        if (output == "arrowstream") {
-            return(nanoarrow::as_nanoarrow_array_stream(ds))
-        }
-
-        edges_dt <- data.table::as.data.table(dplyr::collect(ds))
-
-        if (output == "tibble") {
-            return(.edge_relabel_char(edges_dt, store))
-        }
-
-        # igraph
-        .edge_to_igraph(edges_dt, store, directed = store@directed,
-                        universe = store@node_idx,
-                        attrs = !isTRUE(minimal))
+        .edge_read_output(store, ds, output, minimal)
     }
 )
+
+# The output modes after the scan, shared with unionParquetEdgeStore: `ds` is
+# the store's edges with its ops applied.
+.edge_read_output <- function(store, ds, output, minimal) {
+    if (output == "arrow") return(ds)
+
+    # `source_id` comes from the partition path; it keys stores within a
+    # combined read and means nothing once the IDs are resolved
+    if ("source_id" %in% names(ds)) {
+        ds <- dplyr::select(ds, -dplyr::all_of("source_id"))
+    }
+
+    # Narrow to the edge columns for the two outputs whose consumer
+    # cannot reshape afterwards: an igraph, and a stream already in the
+    # hands of a foreign reader.
+    if (output %in% c("igraph", "arrowstream") && isTRUE(minimal)) {
+        keep <- c("from_id", "to_id")
+        if ("weight" %in% names(ds)) keep <- c(keep, "weight")
+        ds <- dplyr::select(ds, dplyr::all_of(keep))
+    }
+
+    if (output == "arrowstream") {
+        return(nanoarrow::as_nanoarrow_array_stream(ds))
+    }
+
+    edges_dt <- data.table::as.data.table(dplyr::collect(ds))
+
+    if (output == "tibble") {
+        return(.edge_relabel_char(edges_dt, store))
+    }
+
+    # igraph
+    .edge_to_igraph(edges_dt, store, directed = store@directed,
+                    universe = store@node_idx,
+                    attrs = !isTRUE(minimal))
+}
 
 
 # The node IDs of int IDs `i` (all when NULL). Every read of a node ID --
@@ -938,12 +946,11 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
 # The int IDs of the nodes the store is a view of, ascending.
 .edge_active_ints <- function(x) {
     int_id <- from_id <- to_id <- NULL  # NSE
-    if (length(x@ops) == 0L) return(seq_along(x@node_ids))
-
     # A recorded vertex selection is the answer outright: it is what the
     # caller asked for, it needs no edge scan, and unlike the edge-derived
     # path below it still counts a vertex whose partners were dropped.
     if (length(x@node_idx) > 0L) return(sort(unique(x@node_idx)))
+    if (!.edge_has_ops(x)) return(seq_along(x@node_ids))
 
     # Subset is pending — read active edges (storeRead applies @ops) and
     # collect the int IDs they reference.
@@ -955,6 +962,14 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
         dplyr::collect() |>
         dplyr::pull(int_id)
     sort(unique(as.integer(used)))
+}
+
+
+# Whether a read of `x` is narrowed by pending ops: its own, or for a union
+# any of its members'.
+.edge_has_ops <- function(x) {
+    length(x@ops) > 0L || (methods::.hasSlot(x, "stores") &&
+        any(vapply(x@stores, .edge_has_ops, logical(1L))))
 }
 
 
@@ -971,7 +986,7 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
 #' @keywords internal
 #' @noRd
 .edge_n_active <- function(x) {
-    if (length(x@ops) == 0L) return(as.numeric(x@n_edges))
+    if (!.edge_has_ops(x)) return(as.numeric(x@n_edges))
     .dplyr_nrow(storeRead(x, output = "arrow"))
 }
 
@@ -982,7 +997,7 @@ setMethod("spatIDs", signature(x = "parquetEdgeStore"), function(x, ...) {
 #' @noRd
 .edge_n_vertices <- function(x) {
     if (length(x@node_idx) > 0L) return(as.numeric(length(x@node_idx)))
-    if (length(x@ops) == 0L) return(as.numeric(x@n_cells))
+    if (!.edge_has_ops(x)) return(as.numeric(x@n_cells))
     as.numeric(length(spatIDs(x)))
 }
 

@@ -165,6 +165,7 @@ dataStore (VIRTUAL)
         └── parquetExprStore          # long-format triplet expression
                                       # (row_id, col_id, value, source_id)
         └── parquetEdgeStore          # cell-network edges; node IDs in @node_ids
+            └── unionParquetEdgeStore # members' int IDs laid end to end
 
 parquetBase (VIRTUAL)                 # @fields, @ops — shared by parquet + union
 parquetGeomBase (VIRTUAL)             # @window, @crop, @geomtype
