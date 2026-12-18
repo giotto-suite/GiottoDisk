@@ -288,3 +288,22 @@ test_that("snapshots saved before GiottoClass 0.8.0 keep pending transforms", {
     g@versions$gclass <- package_version("0.8.0")
     expect_identical(.update_store_affine_layout(g), g)
 })
+
+test_that("centroids: sf output is sf points, with or without a transform", {
+    sq <- terra::as.polygons(terra::rast(nrows = 2, ncols = 2,
+        xmin = 0, xmax = 20, ymin = 0, ymax = 20, vals = 1:4))
+    sq$poly_ID <- paste0("c", 1:4)
+    terra::crs(sq) <- ""
+    s <- parquetGeomStore() |> storeWrite(sq)
+    ctr <- terra::crds(terra::centroids(sq))[order(sq$poly_ID), ]
+
+    for (shift in c(0, 7)) {
+        x <- centroids(if (shift) spatShift(s, dx = shift) else s)
+        out <- storeRead(x, output = "sf")
+        expect_s3_class(out, "sf")
+        expect_true(all(sf::st_geometry_type(out) == "POINT"))
+        got <- sf::st_coordinates(out[order(out$poly_ID), ])
+        expect_equal(unname(got[, "X"]), unname(ctr[, "x"]) + shift)
+        expect_equal(unname(got[, "Y"]), unname(ctr[, "y"]))
+    }
+})

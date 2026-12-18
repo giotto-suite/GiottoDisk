@@ -240,6 +240,9 @@ setMethod("storeRead", signature("unionParquetGeomStore"), function(store,
     output <- match.arg(output, choices = c("query", "tibble", "terra",
         "sf", "duckdb", "sedona", "vertex_dt"))
     if (output == "sedona") return(.pstore_to_sedona(store, fields = fields, extent = extent, ...))
+    if (output == "duckdb") return(.pstore_to_duckdb(store,
+        fields = fields, extent = extent,
+        duckdb_params = duckdb_params, ...))
     fields <- .pstore_fields_requested(store, fields)
     lazy_fields <- .pstore_lazy_fields(store, fields, output)
 
@@ -287,7 +290,6 @@ setMethod("storeRead", signature("unionParquetGeomStore"), function(store,
             arrangecols = c("source_id", "tile_index", "row_index"),
             source_order = source_order,
             omit_internals = omit_internals),
-        "duckdb" = .arrow_to_duckdb(atab, duckdb_params = duckdb_params),
         "vertex_dt" = .pgstore_to_vertex_dt(atab,
             dropcols = dropcols,
             arrangecols = c("source_id", "tile_index", "row_index"),
@@ -691,6 +693,14 @@ setMethod("as.terra", "parquetGeomBase", function(x, ...) {
         dropcols <- unique(c("geom", dropcols))
         data <- .pstore_to_tibble(atab, dropcols = dropcols,
             omit_internals = omit_internals, ...)
+        if (output == "sf") {
+            sfdata <- sf::st_as_sf(data, coords = c("x_index", "y_index"),
+                sf_column_name = "geom")
+            if (!is.null(crs) && nzchar(crs)) {
+                sfdata <- sf::st_set_crs(sfdata, crs)
+            }
+            return(sfdata)
+        }
         sv <- terra::vect(data, geom = c("x_index", "y_index"))
         data$x_index <- NULL
         data$y_index <- NULL
