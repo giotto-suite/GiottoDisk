@@ -110,8 +110,8 @@ for (eng in names(.sql_engines)) {
         expect_equal(sort(xy[, "y"]), seq_len(5),     tolerance = 1e-6)
     })
 
-    # Shear catches the ST_Affine sedona-vs-duckdb transpose. Diagonal
-    # scale is transpose-invariant so needs off-diagonal to expose the bug.
+    # Shear pins the ST_Affine argument order. Diagonal scale is
+    # transpose-invariant, so only an off-diagonal term exposes a swap.
     test_that(sprintf("%s: pending affine applies via ST_Affine (shear, off-diagonal)", eng), {
         e$skip()
         pgs <- parquetGeomStore() |> storeWrite(make_pts(5))

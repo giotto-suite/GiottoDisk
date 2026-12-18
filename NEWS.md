@@ -3,6 +3,11 @@
 ## changes
 - Store methods for GiottoClass's `remapCellIDs()` are now methods for `remapIDs()`, which also renames (`rename =`). Stores holding IDs in memory (edge, expression) rewrite them; stores whose IDs are in their files (polygons, points, overlaps, cell and feature tables) apply the namespace or rename as they are read, in order with their other ops, and their files are not changed. `overlapToMatrix()` gives a renamed overlap's matrix the new names.
 
+## bug fixes
+- `storeRead(output = "sedona")` applies a pending rotation or shear correctly
+  again; sedonadb 0.5 changed `ST_Affine`'s argument order, which transposed
+  them. A pending transform on the sedona engine now needs sedonadb 0.5.
+
 # GiottoDisk 0.0.0.13
 
 ## new features
