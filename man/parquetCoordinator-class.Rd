@@ -26,6 +26,9 @@ parquetCoordinator()
   view,
   spat_unit = NULL,
   feat_type = NULL,
+  bound = NULL,
+  from = NULL,
+  sample = NULL,
   ...
 )
 

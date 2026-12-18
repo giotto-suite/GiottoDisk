@@ -378,13 +378,14 @@ as.data.table.parquetGeomBase <- function(x, keep.rownames = FALSE, ...,
         # join keys. Not part of the public API.
         "id_filter" = dplyr::semi_join(atab, op$ids_tab, by = op$by),
         "id_prefix" = .op_id_prefix(atab, op),
+        "id_rename" = .op_id_rename(atab, op),
         # fallback error
         stop(sprintf("[.apply_op] unknown op type: '%s'", type), call. = FALSE)
     )
 }
 
-# A `sample::` prefix on an ID column (`remapCellIDs()`). An op rather than a
-# store setting, because where it sits matters: ops queued before it (the
+# A `sample::` prefix on an ID column (`remapIDs()`). An op rather
+# than a store setting, because where it sits matters: ops queued before it (the
 # narrowing a multi getter applies) match the stored local IDs, and ops after
 # it (a filter on the namespaced output) match prefixed ones.
 .op_id_prefix <- function(atab, op) {
@@ -392,6 +393,24 @@ as.data.table.parquetGeomBase <- function(x, keep.rownames = FALSE, ...,
     if (!op$col %in% names(atab)) return(atab)
     dplyr::mutate(atab,
         !!op$col := paste0(!!op$prefix, !!rlang::sym(op$col)))
+}
+
+# A rename of an ID column (`remapIDs(rename =)`): IDs among `op$map`'s
+# names come out as its values, the rest as stored. Placed in the chain as
+# `id_prefix` is, for the same reason. A join, so a full swap of 10^5 IDs
+# costs about what an `id_filter` of that size does.
+.op_id_rename <- function(atab, op) {
+    if (!op$col %in% names(atab)) return(atab)
+    atab |>
+        dplyr::left_join(.id_rename_table(op$map),
+            by = stats::setNames("_id_old", op$col)) |>
+        dplyr::mutate(!!op$col := dplyr::coalesce(
+            !!rlang::sym("_id_new"), !!rlang::sym(op$col))) |>
+        dplyr::select(-dplyr::all_of("_id_new"))
+}
+
+.id_rename_table <- function(map) {
+    arrow::arrow_table(`_id_old` = names(map), `_id_new` = unname(map))
 }
 
 .op_distinct <- function(atab, op) {

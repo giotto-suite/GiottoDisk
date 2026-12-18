@@ -190,7 +190,7 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
     prefix <- x@params$id_prefix
     if (is.null(prefix)) return(x)
     x@params$id_prefix <- NULL
-    remapCellIDs(NULL, x, prefix = prefix)
+    remapIDs(NULL, x, namespace = prefix)
 }
 
 .edge_store_from_node_file <- function(x) {

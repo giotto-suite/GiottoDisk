@@ -283,8 +283,8 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         if (is.null(gp)) return(NULL)
         # only the geometry is read for a crop; a backed one is prefixed
         # lazily, as it is read
-        gp@spatVector <- GiottoClass::remapCellIDs(gp, gp@spatVector,
-            prefix = nm)
+        gp@spatVector <- GiottoClass::remapIDs(gp, gp@spatVector,
+            namespace = nm)
         gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
         gp
     })
@@ -430,7 +430,7 @@ setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
         # the child's stored IDs are local.
         if (!is.null(from)) {
             src <- from$arrow %||% arrow::arrow_table(cell_ID = from$vector)
-            prefix <- GiottoClass::remapCellIDs("", prefix = sample)
+            prefix <- GiottoClass::remapIDs("", namespace = sample)
             q <- src |>
                 dplyr::filter(startsWith(cell_ID, !!prefix)) |>
                 dplyr::mutate(cell_ID = substr(cell_ID,

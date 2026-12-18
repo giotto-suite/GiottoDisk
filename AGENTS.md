@@ -547,6 +547,15 @@ over-inclusive (AABB overestimate); exact filtering is handled by the half-plane
 
 ## GiottoClass Integration
 
+### Remapping IDs
+IDs in a store's files are never rewritten. `remapIDs()` queues an
+`id_prefix` (namespace) or `id_rename` op on the ID column; a store with no
+op chain (the overlap carrier) keeps them in `@params$prefix_cols` /
+`@params$rename_cols`. Ops before them match the stored IDs, ops after them
+the changed ones. Code that reads the files directly (the duckdb overlap
+aggregation) maps its IDs back with `.stored_ids()`. Stores that keep IDs in
+memory (`@cell_ids`, `@feat_ids`, `@node_ids`) are rewritten instead.
+
 ### as.data.frame / as.terra
 `as.data.frame(parquetBase)` → `storeRead(output = "tibble")` → `as.data.frame()`.
 `as.data.frame(parquetGeomBase, geom = "XY")` → tibble with `x`/`y` centroid columns (points only).

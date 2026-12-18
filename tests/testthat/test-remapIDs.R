@@ -1,4 +1,4 @@
-# remapCellIDs() on stores: IDs held in memory are rewritten, IDs in files
+# remapIDs() on stores: IDs held in memory are rewritten, IDs in files
 # are prefixed on read; the files are never rewritten.
 
 .remap_edge_store <- function() {
@@ -13,7 +13,7 @@
 
 test_that("an edge store reads its node IDs with the prefix", {
     s <- .remap_edge_store()
-    r <- remapCellIDs(NULL, s, prefix = "x")
+    r <- remapIDs(NULL, s, namespace = "x")
 
     expect_setequal(spatIDs(r), paste0("x::", c("a", "b", "c", "d")))
     tb <- storeRead(r, output = "tibble")
@@ -25,12 +25,12 @@ test_that("an edge store reads its node IDs with the prefix", {
 
     # the store as written is untouched
     expect_setequal(spatIDs(s), c("a", "b", "c", "d"))
-    expect_setequal(spatIDs(remapCellIDs(NULL, s, prefix = "y")),
+    expect_setequal(spatIDs(remapIDs(NULL, s, namespace = "y")),
         paste0("y::", c("a", "b", "c", "d")))
 })
 
 test_that("an edge store matches incoming IDs in its prefixed form", {
-    r <- remapCellIDs(NULL, .remap_edge_store(), prefix = "x")
+    r <- remapIDs(NULL, .remap_edge_store(), namespace = "x")
     sub <- r[c("x::a", "x::b", "x::c")]
     expect_setequal(spatIDs(sub), c("x::a", "x::b", "x::c"))
     # the stored, unprefixed IDs are not the store's IDs any more
@@ -39,7 +39,7 @@ test_that("an edge store matches incoming IDs in its prefixed form", {
 
 test_that("an edge store's IDs are rewritten in memory, not on disk", {
     s <- .remap_edge_store()
-    r <- remapCellIDs(NULL, s, prefix = "x")
+    r <- remapIDs(NULL, s, namespace = "x")
     expect_identical(r@node_ids, paste0("x::", s@node_ids))
     expect_identical(r@path, s@path)  # same files
     expect_null(r@params$id_prefix)
@@ -60,7 +60,7 @@ test_that("a loaded store namespaced before 0.0.0.12 folds its prefix in", {
 test_that("a network subobject namespaces its backed network", {
     s <- .remap_edge_store()
     sn <- GiottoClass::createSpatNetObj(network = s, name = "net")
-    out <- remapCellIDs(sn, prefix = "x")
+    out <- remapIDs(sn, namespace = "x")
     expect_setequal(spatIDs(out), paste0("x::", c("a", "b", "c", "d")))
 })
 
@@ -72,7 +72,7 @@ test_that("a network subobject namespaces its backed network", {
 
 test_that("an expression store prefixes its cell names and matches on them", {
     pe <- .remap_pe(c("c1", "c2", "c3"))
-    r <- remapCellIDs(NULL, pe, prefix = "x")
+    r <- remapIDs(NULL, pe, namespace = "x")
     expect_identical(colnames(r), c("x::c1", "x::c2", "x::c3"))
     expect_identical(rownames(r), c("g1", "g2"))
     expect_identical(colnames(storeRead(r, output = "dgcmatrix")),
@@ -80,15 +80,15 @@ test_that("an expression store prefixes its cell names and matches on them", {
     expect_identical(colnames(r[, c("x::c3", "x::c1")]), c("x::c3", "x::c1"))
     expect_identical(colnames(pe), c("c1", "c2", "c3"))
 
-    e <- remapCellIDs(GiottoClass::createExprObj(pe, name = "raw"),
-        prefix = "x")
+    e <- remapIDs(GiottoClass::createExprObj(pe, name = "raw"),
+        namespace = "x")
     expect_identical(colnames(e[]), c("x::c1", "x::c2", "x::c3"))
 })
 
 test_that("a union expression store prefixes itself and its substores", {
     a <- .remap_pe(c("c1", "c2", "c3"))
     b <- .remap_pe(c("d1", "d2", "d3"))
-    u <- remapCellIDs(NULL, unionParquetExprStore(list(a, b)), prefix = "x")
+    u <- remapIDs(NULL, unionParquetExprStore(list(a, b)), namespace = "x")
     want <- paste0("x::", c("c1", "c2", "c3", "d1", "d2", "d3"))
     expect_identical(colnames(u), want)
     expect_identical(unlist(lapply(u@stores, colnames)), want)
@@ -106,13 +106,13 @@ test_that("a union expression store prefixes itself and its substores", {
 
 test_that("a polygon store reads its poly_IDs with the prefix", {
     gp <- .remap_backed_poly()
-    out <- remapCellIDs(gp, prefix = "a")
+    out <- remapIDs(gp, namespace = "a")
     want <- paste0("a::c", 1:6)
     expect_setequal(spatIDs(out), want)
     expect_setequal(terra::values(as.terra(out@spatVector))$poly_ID, want)
     # the store as written is untouched
     expect_setequal(spatIDs(gp), paste0("c", 1:6))
-    expect_error(remapCellIDs(out, out@spatVector, prefix = "b"),
+    expect_error(remapIDs(out, out@spatVector, namespace = "b"),
         "already namespaced")
 })
 
@@ -120,7 +120,7 @@ test_that("ops before the prefix match local IDs, ops after it prefixed ones", {
     gp <- .remap_backed_poly()
     # narrowed first, as a multi getter does, then namespaced
     gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
-    out <- remapCellIDs(gp, prefix = "a")
+    out <- remapIDs(gp, namespace = "a")
     expect_setequal(spatIDs(out), paste0("a::c", 1:3))
     # a filter on the namespaced output speaks the prefixed IDs
     sv <- subset(out@spatVector, poly_ID == "a::c2")
@@ -132,7 +132,7 @@ test_that("the duckdb compile applies the prefix in order with later ops", {
     gp <- .remap_backed_poly()
     # narrowed on local IDs, namespaced, then filtered on prefixed ones
     gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
-    gp <- remapCellIDs(gp, prefix = "a")
+    gp <- remapIDs(gp, namespace = "a")
     got <- dplyr::collect(storeRead(gp@spatVector, output = "duckdb"))
     expect_setequal(got$poly_ID, paste0("a::c", 1:3))
 
@@ -157,7 +157,7 @@ test_that("a backed overlap prefixes its poly IDs and its store", {
     ov <- calculateOverlap(parquetGeomStore() |> storeWrite(polys), pts)
     expect_s4_class(ov, "overlapPointDisk")
 
-    out <- remapCellIDs(GiottoClass::giottoPolygon(), ov, prefix = "a")
+    out <- remapIDs(new("giottoPolygon", name = "cell"), ov, namespace = "a")
     expect_setequal(out@spat_ids, c("a::p1", "a::p2"))
     got <- dplyr::collect(storeRead(out@data, output = "query"))
     expect_true(all(startsWith(got[[ov@poly_id_col]], "a::")))
@@ -189,4 +189,109 @@ test_that("a multi reads disk-backed polygons narrowed and namespaced", {
     sv <- GiottoClass::getPolygonInfo(mg, per_sample = TRUE)
     expect_s4_class(sv$a, "parquetGeomBase")
     expect_setequal(spatIDs(sv$a), c("a::c1", "a::c2"))
+})
+
+# renames ------------------------------------------------------------------ #
+
+test_that("stores holding IDs in memory rename them", {
+    s <- remapIDs(NULL, .remap_edge_store(), rename = c(b = "B"))
+    expect_setequal(spatIDs(s), c("a", "B", "c", "d"))
+
+    pe <- .remap_pe(c("c1", "c2", "c3"))
+    r <- remapIDs(NULL, pe, rename = c(c2 = "cell_2"))
+    expect_identical(colnames(r), c("c1", "cell_2", "c3"))
+    f <- remapIDs(NULL, pe, rename = stats::setNames("G1", rownames(pe)[1L]),
+        ids = "feat")
+    expect_identical(rownames(f)[1L], "G1")
+})
+
+test_that("a polygon store renames its poly_IDs as it is read", {
+    gp <- .remap_backed_poly()
+    gp@spatVector <- subset(gp@spatVector, poly_ID %in% c("c1", "c2", "c3"))
+    out <- remapIDs(gp, rename = c(c1 = "x", c5 = "y"))
+    expect_setequal(spatIDs(out, use_cache = FALSE), c("x", "c2", "c3"))
+    expect_setequal(spatIDs(gp, use_cache = FALSE), c("c1", "c2", "c3"))
+    # a filter after the rename speaks the new IDs
+    sv <- subset(out@spatVector, poly_ID %in% c("x", "c1"))
+    expect_identical(dplyr::collect(storeRead(sv, output = "query"))$poly_ID,
+        "x")
+    skip_if_not_installed("duckdb")
+    expect_setequal(
+        dplyr::collect(storeRead(out@spatVector, output = "duckdb"))$poly_ID,
+        c("x", "c2", "c3"))
+    expect_identical(
+        dplyr::collect(storeRead(sv, output = "duckdb"))$poly_ID, "x")
+})
+
+test_that("renames compose into one map; a later namespace applies to it", {
+    gp <- .remap_backed_poly()
+    out <- remapIDs(gp, rename = c(c1 = "x"))
+    out <- remapIDs(out, rename = c(x = "y", c2 = "z"))
+    renames <- Filter(function(op) op$type == "id_rename",
+        out@spatVector@ops)
+    expect_length(renames, 1L)
+    expect_identical(renames[[1L]]$map, c(c1 = "y", c2 = "z"))
+    out <- remapIDs(out, namespace = "a")
+    expect_setequal(spatIDs(out, use_cache = FALSE),
+        c("a::y", "a::z", paste0("a::c", 3:6)))
+})
+
+test_that("a table store renames its ID column", {
+    dt <- data.table::data.table(cell_ID = paste0("c", 1:4), v = 1:4)
+    st <- storeWrite(parquetStore(), dt)
+    out <- remapIDs(NULL, st, rename = c(c2 = "B"))
+    got <- dplyr::collect(storeRead(out, output = "query"))
+    expect_identical(got$cell_ID[order(got$v)], c("c1", "B", "c3", "c4"))
+    expect_identical(remapIDs(NULL, st, rename = c(c2 = "B"), ids = "feat"),
+        st)
+    skip_if_not_installed("duckdb")
+    got <- dplyr::collect(storeRead(out, output = "duckdb"))
+    expect_identical(got$cell_ID[order(got$v)], c("c1", "B", "c3", "c4"))
+})
+
+test_that("a backed overlap renames poly and feature IDs; counts follow", {
+    sq <- expand.grid(cx = c(10, 20) + 0.3, cy = 10.3)
+    wkt <- sprintf(
+        "POLYGON ((%1$s %2$s, %3$s %2$s, %3$s %4$s, %1$s %4$s, %1$s %2$s))",
+        sq$cx - 4, sq$cy - 4, sq$cx + 4, sq$cy + 4)
+    polys <- terra::vect(wkt, crs = "")
+    polys$poly_ID <- c("p1", "p2")
+    g <- expand.grid(x = seq(0.5, 29.5, by = 1), y = seq(0.5, 19.5, by = 1))
+    g$feat_ID <- rep(c("a", "b"), length.out = nrow(g))
+    pts <- parquetGeomStore() |>
+        storeWrite(terra::vect(g, geom = c("x", "y"), crs = ""))
+    ov <- calculateOverlap(parquetGeomStore() |> storeWrite(polys), pts)
+    gp <- new("giottoPolygon", name = "cell")
+    out <- remapIDs(gp, ov, rename = c(p1 = "q1"))
+    out <- remapIDs(gp, out, rename = c(a = "A"), ids = "feat")
+    expect_setequal(out@spat_ids, c("q1", "p2"))
+    expect_setequal(out@feat_ids, c("A", "b"))
+    got <- dplyr::collect(storeRead(out@data, output = "query"))
+    expect_setequal(got$poly_ID, c("q1", "p2"))
+    expect_setequal(got$feat_ID, c("A", "b"))
+
+    want <- as.matrix(storeRead(overlapToMatrix(ov, engine = "arrow"),
+        output = "dgcmatrix"))
+    dimnames(want) <- lapply(dimnames(want), function(d) {
+        d[d == "p1"] <- "q1"
+        d[d == "a"] <- "A"
+        d
+    })
+    for (eng in c("arrow", if (requireNamespace("duckdb", quietly = TRUE))
+        "duckdb")) {
+        m <- as.matrix(storeRead(overlapToMatrix(out, engine = eng),
+            output = "dgcmatrix"))
+        expect_equal(m[rownames(want), colnames(want)], want, info = eng)
+    }
+})
+
+test_that("a points store renames its features as it is read", {
+    g <- data.frame(x = 1:4, y = 1:4, feat_ID = c("a", "b", "a", "c"))
+    pts <- new("giottoPoints", feat_type = "rna",
+        spatVector = parquetGeomStore() |>
+            storeWrite(terra::vect(g, geom = c("x", "y"), crs = "")))
+    out <- remapIDs(pts, rename = c(a = "A"), ids = "feat")
+    got <- dplyr::collect(storeRead(out@spatVector, output = "query"))
+    expect_identical(sort(got$feat_ID), c("A", "A", "b", "c"))
+    expect_identical(remapIDs(pts, rename = c(a = "A")), pts)
 })
