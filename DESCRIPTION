@@ -43,6 +43,7 @@ Suggests:
     DBI,
     dbMatrix,
     dbplyr,
+    dbSpatial,
     duckdb,
     GiottoIngest (>= 0.1.0),
     GiottoKernels (>= 0.3.0),

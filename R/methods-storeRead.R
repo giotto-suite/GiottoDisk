@@ -31,6 +31,11 @@
 #'      renumbered to the store's current view and nothing copied into the
 #'      database. Takes `duckdb_params`. Applies `@post_ops` as well as `@ops`,
 #'      in the same query, so it holds the same values as `"dgcmatrix"`.
+#'   * "dbspatial" - (`parquetGeomBase` family; requires {dbSpatial}) a lazy
+#'      `dbSpatial` over the same DuckDB scan as `"duckdb"`, with crops, ops
+#'      and any pending transform applied and nothing copied into the
+#'      database. A [centroids()] store reads as its centroid points. Takes
+#'      `duckdb_params`.
 #'   * "sedona" - (requires {sedonadb}) produces a `sedonadb_dataframe`.
 #'      All pending Arrow-phase ops (`@ops`, `@crop`, `@window`) are
 #'      applied via the Arrow pipeline before handing off. Pending affine
@@ -237,17 +242,22 @@ setMethod("storeRead", signature("unionParquetGeomStore"), function(store,
     extent = NULL,
     fields = NULL,
     output = c("query", "tibble", "terra", "sf", "duckdb", "sedona",
-        "vertex_dt"),
+        "vertex_dt", "dbspatial"),
     callback = NULL,
     duckdb_params = list(),
     omit_internals = TRUE,
     ...) {
     output <- match.arg(output, choices = c("query", "tibble", "terra",
-        "sf", "duckdb", "sedona", "vertex_dt"))
+        "sf", "duckdb", "sedona", "vertex_dt", "dbspatial"))
     if (output == "sedona") return(.pstore_to_sedona(store, fields = fields, extent = extent, ...))
     if (output == "duckdb") return(.pstore_to_duckdb(store,
         fields = fields, extent = extent,
         duckdb_params = duckdb_params, ...))
+    if (output == "dbspatial") {
+        .check_duckdb_dots(list(...))
+        return(.pgstore_to_dbspatial(store,
+            extent = extent, duckdb_params = duckdb_params))
+    }
     fields <- .pstore_fields_requested(store, fields)
     lazy_fields <- .pstore_lazy_fields(store, fields, output)
 
@@ -382,17 +392,22 @@ setMethod("storeRead", signature("parquetGeomStore"), function(store,
     extent = NULL,
     fields = NULL,
     output = c("query", "tibble", "terra", "sf", "duckdb", "sedona",
-        "vertex_dt"),
+        "vertex_dt", "dbspatial"),
     callback = NULL,
     duckdb_params = list(),
     omit_internals = TRUE,
     ...) {
     output <- match.arg(output, choices = c("query", "tibble", "terra",
-        "sf", "duckdb", "sedona", "vertex_dt"))
+        "sf", "duckdb", "sedona", "vertex_dt", "dbspatial"))
     if (output == "sedona") return(.pstore_to_sedona(store, fields = fields, extent = extent, ...))
     if (output == "duckdb") return(.pstore_to_duckdb(store,
         fields = fields, extent = extent,
         duckdb_params = duckdb_params, ...))
+    if (output == "dbspatial") {
+        .check_duckdb_dots(list(...))
+        return(.pgstore_to_dbspatial(store,
+            extent = extent, duckdb_params = duckdb_params))
+    }
     fields <- .pstore_fields_requested(store, fields)
     lazy_fields <- .pstore_lazy_fields(store, fields, output)
 
@@ -466,17 +481,23 @@ setMethod("storeRead", signature("parquetGeomTileStore"), function(store,
     tile_idx = NULL,
     fields = NULL,
     output = c("query", "tibble", "terra", "sf", "duckdb", "sedona",
-        "vertex_dt"),
+        "vertex_dt", "dbspatial"),
     callback = NULL,
     duckdb_params = list(),
     omit_internals = TRUE,
     ...) {
     output <- match.arg(output, choices = c("query", "tibble", "terra",
-        "sf", "duckdb", "sedona", "vertex_dt"))
+        "sf", "duckdb", "sedona", "vertex_dt", "dbspatial"))
     if (output == "sedona") return(.pstore_to_sedona(store, fields = fields, extent = extent, tile_idx = tile_idx, ...))
     if (output == "duckdb") return(.pstore_to_duckdb(store,
         fields = fields, extent = extent, tile_idx = tile_idx,
         duckdb_params = duckdb_params, ...))
+    if (output == "dbspatial") {
+        .check_duckdb_dots(list(...))
+        return(.pgstore_to_dbspatial(store,
+            extent = extent, tile_idx = tile_idx,
+            duckdb_params = duckdb_params))
+    }
     fields <- .pstore_fields_requested(store, fields)
     lazy_fields <- .pstore_lazy_fields(store, fields, output)
 
@@ -1157,6 +1178,55 @@ sd_view_ref <- function(sdf) {
     tbl <- dplyr::tbl(conn, final_view_name)
     attr(tbl, "view_name") <- base_view_name
     tbl
+}
+
+
+# .pgstore_to_dbspatial ####
+#
+# A dbSpatial view over the `.pstore_to_duckdb()` scan, which already applies
+# the crop, the ops and the pending transform (ST_Affine) and types `geom` as
+# GEOMETRY. Nothing is copied.
+#
+# A `centroids()` store is the one case the scan does not represent: its
+# geometry is the stored centroid (x_index, y_index), not `geom`. Those
+# columns are in the on-disk frame, so the point is built before the pending
+# transform and the transform is applied to the point.
+.pgstore_to_dbspatial <- function(store, extent = NULL, tile_idx = NULL,
+    duckdb_params = list()) {
+    GiottoUtils::package_check("dbSpatial")
+    checkmate::assert_list(duckdb_params)
+    conn <- duckdb_params$conn %||% .duckdb_connect()
+
+    if (!isTRUE(store@params$use_xy_as_geom)) {
+        x <- .pstore_to_duckdb(store, extent = extent, tile_idx = tile_idx,
+            duckdb_params = list(conn = conn, name = duckdb_params$name))
+        view_name <- dbplyr::remote_name(x)
+    } else {
+        aff <- .pgeom_pending_transform(store)
+        store@post_ops <- Filter(function(op) op$type != "transform",
+            store@post_ops)
+        x <- .pstore_to_duckdb(store, extent = extent, tile_idx = tile_idx,
+            duckdb_params = list(conn = conn))
+        point <- "ST_Point(x_index, y_index) AS geom"
+        sql <- sprintf('SELECT %s FROM "%s"',
+            if ("geom" %in% colnames(x)) sprintf("* REPLACE (%s)", point)
+            else paste("*,", point),
+            dbplyr::remote_name(x))
+        sql <- .pstore_sql_affine_wrap(sql, aff, function(sql) {
+            DBI::dbGetQuery(conn,
+                sprintf("SELECT * FROM (%s) AS _probe LIMIT 0", sql))
+        })
+        view_name <- duckdb_params$name %||%
+            tolower(paste0("gd_dd_dbs_", .make_uid()))
+        DBI::dbExecute(conn, sprintf('CREATE OR REPLACE TEMP VIEW "%s" AS %s',
+            view_name, sql))
+    }
+
+    methods::new(
+        methods::getClass("dbSpatial", where = asNamespace("dbSpatial")),
+        name = view_name,
+        value = dplyr::tbl(conn, view_name)
+    )
 }
 
 
