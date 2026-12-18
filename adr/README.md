@@ -99,6 +99,7 @@ least one.
 | [0025](0025-prune-keeps-recently-deleted-snapshots.md) | A prune keeps what recently deleted snapshots reached | Proposed | 2026-11-11 |
 | [0026](0026-sedona-planar-engineering-crs.md) | Sedona reads CRS-less stores in a planar engineering CRS; files stay `crs: null` | Proposed | 2026-11-23 |
 | [0027](0027-registry-records-are-folders-committed-by-rename.md) | Registry records are folders, created by renaming a complete folder onto their name | Proposed | 2026-12-09 |
+| [0028](0028-point-networks-built-per-patch-not-stored.md) | Point networks are built per patch when read, never stored | Proposed | 2026-12-15 |
 
 ## Backfill candidates
 

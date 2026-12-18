@@ -27,6 +27,7 @@
   type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   node_universe = NULL,
+  node_attrs = NULL,
   ...
 )
 
@@ -36,7 +37,7 @@
   type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   node_universe = NULL,
-  node_meta = NULL,
+  node_attrs = NULL,
   ...
 )
 
@@ -46,7 +47,7 @@
   type = c("kNN", "sNN", "spatial"),
   directed = NULL,
   node_universe = NULL,
-  node_meta = NULL,
+  node_attrs = NULL,
   ...
 )
 
@@ -92,10 +93,12 @@ Direct data.table dispatch: the in-memory caller (e.g. GiottoClass's
 \code{createNetwork()} machinery) hands a pre-canonicalized edge data.table with
 character \code{from} / \code{to} columns plus optional \code{weight} / \code{distance} /
 \code{shared}. Trusts the caller for canonical form — no swap, no dedup.
+\code{node_attrs} is a table with a \code{node_id} column and one column per node
+attribute.
 
-igraph dispatch: extracts edges via \code{igraph::as_data_frame()} and the
-vertex universe via \code{V(g)$name}, then delegates to the data.table
-path. Directedness defaults to \code{igraph::is_directed(data)} if not
+igraph dispatch: extracts edges via \code{igraph::as_data_frame()}, the
+vertex universe via \code{V(g)$name} and the other vertex attributes as node
+attributes, then delegates to the data.table path. Directedness defaults to \code{igraph::is_directed(data)} if not
 explicitly passed. Used by GiottoClass's network setters when a
 giotto object has a gsource backend.
 

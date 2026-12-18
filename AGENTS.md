@@ -164,7 +164,7 @@ dataStore (VIRTUAL)
                 └── parquetGeomTileStore  # adds @tiles (tilePlan) + @tile_filter (integer) slots
         └── parquetExprStore          # long-format triplet expression
                                       # (row_id, col_id, value, source_id)
-        └── parquetEdgeStore          # graph edges + @nodes parquetStore sidecar
+        └── parquetEdgeStore          # cell-network edges; node IDs in @node_ids
 
 parquetBase (VIRTUAL)                 # @fields, @ops — shared by parquet + union
 parquetGeomBase (VIRTUAL)             # @window, @crop, @geomtype

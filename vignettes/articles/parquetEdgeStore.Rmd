@@ -20,7 +20,7 @@ library(GiottoDisk)
 
 `parquetEdgeStore` is the disk-backed counterpart to in-memory networks
 (`nnNetObj@network`, `spatialNetworkObj@network`). It stores edges in
-long-format parquet plus a small node-ID sidecar, supports lazy filter
+long-format parquet with its node IDs held in the object, supports lazy filter
 pushdown via `[`, and materializes back to `igraph` / `data.table` /
 `arrow` on demand. It's the storage layer behind
 `createNetwork(..., output = "parquet")` and the auto-write path on
@@ -156,7 +156,7 @@ head(dplyr::collect(ds))
 ```
 
 ```{r read-tibble}
-# Collected data.table with character node IDs (joined from sidecar)
+# Collected data.table with character node IDs
 head(storeRead(edge_store, output = "tibble"))
 ```
 
@@ -247,21 +247,43 @@ storeRead(store_dir["a", "b"], output = "tibble")
 storeRead(store_dir["b", "a"], output = "tibble")  # empty: no b->a
 ```
 
-## Node-ID sidecar
+## Node IDs
 
-The sidecar is a small parquet at `<store_root>/nodes/` that maps
-character node IDs (cell barcodes, point IDs) to dense integer IDs
-used inside the edge file. It's auto-generated at write time.
+The edge file names nodes by integer: node `i` is `@node_ids[i]`, the
+character IDs (cell barcodes) set at write time, as a `parquetExprStore`
+holds `@cell_ids`.
 
-```{r sidecar}
-storeRead(edge_store@nodes, output = "tibble") |> head()
+```{r node-ids}
+head(edge_store@node_ids)
 ```
 
-You don't normally interact with it — `[` and `storeRead` handle the
-char ↔ int translation transparently. It exists so that the
-in-memory class doesn't carry a billion-element character vector for
-the vertex universe; instead the universe lives on disk and is joined
-when needed.
+You don't normally interact with them — `[` and `storeRead` handle the
+char ↔ int translation transparently. A network over cells has a cell
+count of IDs, which fits in memory. Networks over points (transcripts),
+which would not, are built per spatial patch rather than stored
+(adr/0028).
+
+### Node attributes
+
+Values computed with the network, such as each node's distance to its k-th
+neighbour, are stored beside the edges as node attributes, keyed by the same
+integers. An igraph's vertex attributes become node attributes when it is
+written; `edgeDTInput(nodes =)` takes them as a table with a `node_id` column.
+They are read only when asked for, and a subset narrows them with its nodes:
+
+```{r node-attrs}
+g <- igraph::make_ring(4)
+igraph::V(g)$name <- c("c1", "c2", "c3", "c4")
+igraph::V(g)$kdist <- c(1.2, 0.8, 1.5, 0.9)
+ring <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "spatial")
+storeRead(ring, output = "nodes")
+storeRead(ring[c("c1", "c2")], output = "nodes")
+igraph::V(storeRead(ring, output = "igraph", minimal = FALSE))$kdist
+```
+
+They are fixed with the network and never edited. Annotations of the cells,
+such as cluster labels, belong in cell metadata, which is joined by ID where
+an analysis needs it.
 
 ### Writer-supplied node universe
 
@@ -281,10 +303,10 @@ s <- storeWrite(
     node_universe = c("v1", "v2", "v3", "v4", "v5")
 )
 s@n_cells   # 5 — including isolated v4, v5
-storeRead(s@nodes, output = "tibble")
+s@node_ids
 ```
 
-Without `node_universe`, the sidecar derives from `unique(c(from, to))`
+Without `node_universe`, the node IDs come from `unique(c(from, to))`
 on the edge table — vertices with no edges would not appear.
 
 ## Tile-and-loop iteration
@@ -360,10 +382,11 @@ snapshotSave(g@source, g)
 g <- snapshotLoad("~/projects/my_atlas")
 ```
 
-The store directory contains `edges/` and `nodes/` subdirectories, each
-holding its files under `source_id=<uid>/`, the store's own uid, as every
-other parquet store does. The uid is only in the path, never a column of the
-files.
+The store directory contains an `edges/` subdirectory, and a `nodes/` one
+when the network has node attributes, each holding its files under
+`source_id=<uid>/`, the store's own uid, as every other parquet store does.
+The uid is only in the path, never a column of the files. The node IDs
+travel with the object, so a snapshot carries them.
 
 ## When to use `parquetEdgeStore` vs in-memory igraph
 

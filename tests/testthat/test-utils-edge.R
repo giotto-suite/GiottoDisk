@@ -1,6 +1,11 @@
 # Edge-store building blocks (utils-edge.R), checked against the edge list the
 # store was written from.
 
+# the store's nodes as an (int_id, node_id) table
+.node_table <- function(s) {
+    data.table::data.table(int_id = seq_along(s@node_ids), node_id = s@node_ids)
+}
+
 .edge_fixture <- function() {
     dt <- data.table::data.table(
         from = c("a", "a", "b", "c"), to = c("b", "c", "c", "d"),
@@ -12,7 +17,7 @@
 }
 
 .edge_collect_named <- function(q, s) {
-    nm <- dplyr::collect(storeRead(s@nodes))
+    nm <- .node_table(s)
     out <- data.table::as.data.table(dplyr::collect(q))
     out[, from := nm$node_id[match(from_id, nm$int_id)]]
     out[, to := nm$node_id[match(to_id, nm$int_id)]]
@@ -61,7 +66,7 @@ test_that(".edge_join_vertex attaches the value of the chosen endpoint", {
 test_that(".edge_degree matches igraph, counted and weighted", {
     f <- .edge_fixture()
     g <- igraph::graph_from_data_frame(f$dt, directed = FALSE)
-    nm <- dplyr::collect(storeRead(f$store@nodes))
+    nm <- .node_table(f$store)
     name_of <- function(d) nm$node_id[match(d$int_id, nm$int_id)]
 
     d <- .edge_degree(storeRead(f$store, output = "arrow"))
@@ -76,7 +81,7 @@ test_that(".edge_to_cell_map matches nodes to cells by ID, in view order", {
         dims = c(2, 5), dimnames = list(c("g1", "g2"),
                                         c("e", "d", "c", "b", "a")))
     pe <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m)
-    nm <- dplyr::collect(storeRead(f$store@nodes))
+    nm <- .node_table(f$store)
 
     map <- .edge_to_cell_map(f$store, pe)
     # e has no node; every node has a cell

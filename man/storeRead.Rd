@@ -29,7 +29,7 @@
 \usage{
 \S4method{storeRead}{parquetEdgeStore}(
   store,
-  output = c("arrow", "arrowstream", "tibble", "igraph"),
+  output = c("arrow", "arrowstream", "tibble", "igraph", "nodes"),
   minimal = TRUE,
   ...
 )

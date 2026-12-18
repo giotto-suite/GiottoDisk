@@ -6,7 +6,7 @@ NULL
 # lazy arrow query or a small R lookup; none collects the edge set.
 #
 # Edges are in int_id space throughout. Per-node values arrive named by node
-# ID and cross into that space once, through the node sidecar.
+# ID and cross into that space once, through the store's `@node_ids`.
 
 # Both orientations of every stored edge, as one lazy query with columns
 # `from_id`, `to_id`, `w`. An undirected store keeps each edge once
@@ -26,33 +26,26 @@ NULL
     dplyr::union_all(forward, backward)
 }
 
-# One self edge of weight `w` per node in the sidecar, shaped like
-# `.edge_symmetrise()` so the two can be unioned.
+# One self edge of weight `w` per node, shaped like `.edge_symmetrise()` so
+# the two can be unioned.
 .edge_self_loops <- function(x, w) {
-    int_id <- NULL  # NSE
-    storeRead(x@nodes) |>
-        dplyr::transmute(from_id = int_id, to_id = int_id,
-                         w = !!as.double(w))
+    n <- seq_along(x@node_ids)
+    arrow::arrow_table(from_id = n, to_id = n,
+        w = rep(as.double(w), length(n)))
 }
 
-# Per-node values named by node ID -> one value per int_id, through the node
-# sidecar. The sidecar is one row per cell, so it is read whole and matched in
-# R rather than filtered in Arrow against a literal set of every name. Nodes
-# without a value are left out; what an edge reaching one means is the
-# caller's decision.
+# Per-node values named by node ID -> one value per int_id. Nodes without a
+# value are left out; what an edge reaching one means is the caller's
+# decision.
 .edge_vertex_lookup <- function(x, values) {
-    int_id <- node_id <- NULL  # NSE
     if (is.null(names(values))) {
         stop("[analyzeData] per-node values must be named by node ID",
             call. = FALSE)
     }
-    nm <- .edge_nodes(x) |>
-        dplyr::select(int_id, node_id) |>
-        dplyr::collect()
-    i <- match(as.character(nm$node_id), names(values))
+    i <- match(.edge_node_ids(x), names(values))
     keep <- !is.na(i)
     list(
-        int_id = as.integer(nm$int_id[keep]),
+        int_id = which(keep),
         value = unname(values[i[keep]])
     )
 }

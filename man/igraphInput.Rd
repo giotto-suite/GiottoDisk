@@ -16,8 +16,8 @@ igraphInput(g, weight_attr = "weight", distance_attr = NULL)
 }
 \description{
 Extracts edges via \code{igraph::as_data_frame()} at write time; vertex
-\code{name} attr (if present) becomes the \code{node_id} sidecar column; all
-other vertex attrs become optional sidecar columns.
+\code{name}s (or the vertex numbers, without names) become the node IDs and
+other vertex attributes become node attributes.
 }
 \seealso{
 Other store constructors:
