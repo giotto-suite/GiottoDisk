@@ -7,6 +7,12 @@
 - `storeRead(output = "sedona")` applies a pending rotation or shear correctly
   again; sedonadb 0.5 changed `ST_Affine`'s argument order, which transposed
   them. A pending transform on the sedona engine now needs sedonadb 0.5.
+- `storeRead(output = "sf")` on a `centroids()` store returns an `sf` of
+  points. It returned a `SpatVector` unless a transform was pending.
+- `storeRead(output = "duckdb")` on a union of geometry stores compiles the
+  same native scan as a single store: `geom` reads as `GEOMETRY`, a pending
+  transform is applied, and no connection has to be supplied. It returned raw
+  WKB with the transform skipped.
 
 # GiottoDisk 0.0.0.13
 
@@ -68,12 +74,6 @@
   multiplied into the coordinates as they are written.
 
 ## bug fixes
-- `storeRead(output = "sf")` on a `centroids()` store returns an `sf` of
-  points. It returned a `SpatVector` unless a transform was pending.
-- `storeRead(output = "duckdb")` on a union of geometry stores compiles the
-  same native scan as a single store: `geom` reads as `GEOMETRY`, a pending
-  transform is applied, and no connection has to be supplied. It returned raw
-  WKB with the transform skipped.
 - Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
   `set_seed = FALSE` now gives a new seed every run. The seed was always
   set before, so repeated runs were identical.
