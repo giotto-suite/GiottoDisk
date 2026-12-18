@@ -295,3 +295,55 @@ test_that("a points store renames its features as it is read", {
     expect_identical(sort(got$feat_ID), c("A", "A", "b", "c"))
     expect_identical(remapIDs(pts, rename = c(a = "A")), pts)
 })
+
+# a giottoMulti over disk-backed networks ---------------------------------- #
+
+# Two samples whose cells are the edge store's nodes, each holding the store
+# as its own network.
+.remap_net_multi <- function() {
+    mk <- function() {
+        m <- matrix(1, nrow = 2, ncol = 4,
+            dimnames = list(c("f1", "f2"), c("a", "b", "c", "d")))
+        g <- GiottoClass::createGiottoObject(expression = m, verbose = FALSE)
+        GiottoClass::setSpatialNetwork(g, GiottoClass::createSpatNetObj(
+            network = .remap_edge_store(), name = "net", spat_unit = "cell"),
+            verbose = FALSE)
+    }
+    suppressWarnings(GiottoClass::createGiottoMulti(list(s1 = mk(),
+        s2 = mk())))
+}
+
+test_that("a sample rename renames a joint disk-backed network", {
+    mg <- .remap_net_multi()
+    joint <- GiottoClass::getSpatialNetwork(mg, name = "net",
+        output = "spatialNetworkObj")
+    mg@spatial_network$cell$joint <- joint
+    names(mg) <- c("ctrl", "treat")
+    ids <- spatIDs(mg@spatial_network$cell$joint)
+    expect_setequal(ids, c(paste0("ctrl::", c("a", "b", "c", "d")),
+        paste0("treat::", c("a", "b", "c", "d"))))
+})
+
+test_that("a sample's disk-backed network writes back in its own IDs", {
+    mg <- .remap_net_multi()
+    sn <- GiottoClass::getSpatialNetwork(mg, name = "net", samples = "s1",
+        output = "spatialNetworkObj")
+    expect_true(all(startsWith(spatIDs(sn), "s1::")))
+    # narrowed, so the store lists only some of the nodes it holds
+    sn@network <- sn@network[c("s1::a", "s1::b")]
+    mg <- GiottoClass::setSpatialNetwork(mg, sn, name = "back",
+        sample = "s1", verbose = FALSE)
+    stored <- mg@objects$s1@spatial_network$cell$back@network
+    expect_false(any(grepl("::", stored@node_ids, fixed = TRUE)))
+    reread <- GiottoClass::getSpatialNetwork(mg, name = "back",
+        samples = "s1", output = "spatialNetworkObj")
+    expect_setequal(spatIDs(reread), c("s1::a", "s1::b"))
+})
+
+test_that("a disk-backed network spanning samples is refused as one's", {
+    mg <- .remap_net_multi()
+    both <- GiottoClass::getSpatialNetwork(mg, name = "net",
+        output = "spatialNetworkObj")
+    expect_error(GiottoClass::setSpatialNetwork(mg, both, name = "back",
+        sample = "s1"), "another sample's prefix \\('s2::'\\)")
+})
