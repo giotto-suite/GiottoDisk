@@ -51,6 +51,21 @@ for (eng in names(.sql_engines)) {
 
     # filtering ####
 
+    test_that(sprintf("%s: an id_filter matches the store column `by` names",
+        eng), {
+        e$skip()
+        # a view keeps a polygon store's poly_ID by a cell_ID set
+        p <- make_pts(5)
+        names(p)[names(p) == "cell_ID"] <- "poly_ID"
+        pgs <- parquetGeomStore() |> storeWrite(p)
+        pgs@ops <- c(pgs@ops, list(list(type = "id_filter",
+            ids_tab = arrow::arrow_table(cell_ID = c("cell_2", "cell_4")),
+            by = c(poly_ID = "cell_ID"))))
+        expect_setequal(.read(pgs)$poly_ID, c("cell_2", "cell_4"))
+        expect_setequal(.read(pgs)$poly_ID,
+            dplyr::collect(storeRead(pgs))$poly_ID)
+    })
+
     test_that(sprintf("%s: crop reduces row count", eng), {
         e$skip()
         pts <- terra::vect(
