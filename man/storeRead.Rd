@@ -52,7 +52,7 @@
 
 \S4method{storeRead}{parquetExprStore}(
   store,
-  output = c("query", "tibble", "duckdb", "dgcmatrix"),
+  output = c("query", "tibble", "duckdb", "dgcmatrix", "dbmatrix"),
   max_rows = NULL,
   max_cols = NULL,
   ...
@@ -61,7 +61,7 @@
 \S4method{storeRead}{unionParquetExprStore}(
   store,
   fields = NULL,
-  output = c("query", "tibble", "duckdb", "dgcmatrix"),
+  output = c("query", "tibble", "duckdb", "dgcmatrix", "dbmatrix"),
   callback = NULL,
   duckdb_params = list(),
   max_rows = NULL,
@@ -161,6 +161,11 @@ stream cannot be reshaped once handed over.
 \item "duckdb" - (requires {duckdb} and {dbplyr}) produces a \code{tbl_dbi}
 lazy query. \strong{Note:} should not be used in a parallelized
 context as duckdb handles parallelization internally.
+\item "dbmatrix" - (\code{parquetExprStore} family; requires {dbMatrix}) a lazy
+\code{dbSparseMatrix} over the same DuckDB scan as \code{"duckdb"}, with ids
+renumbered to the store's current view and nothing copied into the
+database. Takes \code{duckdb_params}. Applies \verb{@post_ops} as well as \verb{@ops},
+in the same query, so it holds the same values as \code{"dgcmatrix"}.
 \item "sedona" - (requires {sedonadb}) produces a \code{sedonadb_dataframe}.
 All pending Arrow-phase ops (\verb{@ops}, \verb{@crop}, \verb{@window}) are
 applied via the Arrow pipeline before handing off. Pending affine
@@ -252,9 +257,10 @@ independent axes, and switching \code{output} changes both.
 Beyond whether \verb{@post_ops} are applied (see Details), the \code{row_id} /
 \code{col_id} columns are not in the same coordinate system across modes:
 \itemize{
-\item \code{output = "dgcmatrix"} returns values indexed by \strong{subset position},
-with \verb{@feat_ids} / \verb{@cell_ids} attached as dimnames. Rows whose ids
-fall outside the store's current \code{[}-subset are dropped.
+\item \code{output = "dgcmatrix"} and \code{output = "dbmatrix"} return values indexed by
+\strong{subset position}, with \verb{@feat_ids} / \verb{@cell_ids} attached as
+dimnames. Rows whose ids fall outside the store's current \code{[}-subset are
+dropped.
 \item \code{output = "tibble"} and \code{output = "data.table"} return the raw
 \strong{on-disk} \code{row_id} / \code{col_id}, without remapping and without
 unmappable-row filtering, even though \verb{@post_ops} \emph{are} applied. A

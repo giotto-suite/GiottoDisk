@@ -41,6 +41,7 @@ Suggests:
     cosmxscan,
     BPCells,
     DBI,
+    dbMatrix,
     dbplyr,
     duckdb,
     GiottoIngest (>= 0.1.0),

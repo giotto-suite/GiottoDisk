@@ -183,9 +183,10 @@ NULL
 #' Beyond whether `@post_ops` are applied (see Details), the `row_id` /
 #' `col_id` columns are not in the same coordinate system across modes:
 #'
-#' * `output = "dgcmatrix"` returns values indexed by **subset position**,
-#'   with `@feat_ids` / `@cell_ids` attached as dimnames. Rows whose ids
-#'   fall outside the store's current `[`-subset are dropped.
+#' * `output = "dgcmatrix"` and `output = "dbmatrix"` return values indexed by
+#'   **subset position**, with `@feat_ids` / `@cell_ids` attached as
+#'   dimnames. Rows whose ids fall outside the store's current `[`-subset are
+#'   dropped.
 #' * `output = "tibble"` and `output = "data.table"` return the raw
 #'   **on-disk** `row_id` / `col_id`, without remapping and without
 #'   unmappable-row filtering, even though `@post_ops` *are* applied. A
@@ -203,9 +204,16 @@ NULL
 #' in a later release; until then, treat their id columns as on-disk.
 #' @export
 setMethod("storeRead", signature("parquetExprStore"), function(store,
-    output = c("query", "tibble", "duckdb", "dgcmatrix"),
+    output = c("query", "tibble", "duckdb", "dgcmatrix", "dbmatrix"),
     max_rows = NULL, max_cols = NULL, ...) {
     if (is.character(output)) output <- match.arg(output)
+
+    if (identical(output, "dbmatrix")) {
+        dots <- list(...)
+        .check_duckdb_dots(dots)
+        return(.pestore_to_dbmatrix(store,
+            duckdb_params = dots$duckdb_params %||% list()))
+    }
 
     # duckdb rebuilds the scan from `read_parquet` rather than reading through
     # an arrow Dataset, so it returns before the @read_fun wrap below — that
@@ -428,13 +436,18 @@ setMethod("storeRead", signature("parquetExprStore"), function(store,
 #' @export
 setMethod("storeRead", signature("unionParquetExprStore"), function(store,
     fields = NULL,
-    output = c("query", "tibble", "duckdb", "dgcmatrix"),
+    output = c("query", "tibble", "duckdb", "dgcmatrix", "dbmatrix"),
     callback = NULL,
     duckdb_params = list(),
     max_rows = NULL, max_cols = NULL,
     ...) {
     output <- match.arg(output, choices = c("query", "tibble", "duckdb",
-        "dgcmatrix"))
+        "dgcmatrix", "dbmatrix"))
+
+    if (identical(output, "dbmatrix")) {
+        .check_duckdb_dots(list(...))
+        return(.pestore_to_dbmatrix(store, duckdb_params = duckdb_params))
+    }
 
     # duckdb rebuilds the scan natively and returns before the arrow union
     # below. It applies the same composite substore filter and the same @ops.
