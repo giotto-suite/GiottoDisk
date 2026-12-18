@@ -53,6 +53,25 @@ test_that("snapshotSave(gDirSource, giottoMulti) writes multi + per-child snapsh
 })
 
 
+test_that("a giottoMulti snapshot carries its own manifest and history", {
+    td <- tempfile("multi_sidecars_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    mg <- .mk_test_multi(td)
+    mg <- GiottoClass::recordGiottoStep(mg, fn = "multiStep")
+    mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
+
+    snap_dir <- dirname(.snap_file(mg@source@path, "snap_v1"))
+    expect_true(all(file.exists(file.path(snap_dir,
+        c("manifest.json", "history.ndjson", "snapshot.json")))))
+
+    m <- objManifest(mg@source, "snap_v1")
+    expect_false(GiottoClass::manifestDiff(objManifest(mg), m)$changed)
+    h <- objHistory(mg@source, "snap_v1")
+    expect_identical(h[[length(h)]]$fn, "multiStep")
+})
+
+
 test_that("snapshotLoad reconstitutes the giottoMulti with children intact", {
     td <- tempfile("multi_load_"); dir.create(td)
     on.exit(unlink(td, recursive = TRUE), add = TRUE)

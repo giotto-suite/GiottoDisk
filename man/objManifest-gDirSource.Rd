@@ -40,16 +40,17 @@ as \code{\link[GiottoClass:objManifest]{GiottoClass::objManifest()}} / \code{\li
 }
 \description{
 \code{\link[GiottoClass:objManifest]{GiottoClass::objManifest()}} and \code{\link[GiottoClass:objHistory]{GiottoClass::objHistory()}} for a project
-directory: read what a \code{giotto} snapshot holds, and how it was produced,
-from the files \code{\link[=snapshotSave]{snapshotSave()}} writes beside it, without loading the
-snapshot. The result is the same as calling them on the object when it
+directory: read what a \code{giotto} or \code{giottoMulti} snapshot holds, and how
+it was produced, from the files \code{\link[=snapshotSave]{snapshotSave()}} writes beside it, without
+loading the snapshot. The result is the same as calling them on the object when it
 was saved, so a snapshot can go to \code{\link[GiottoClass:manifestDiff]{GiottoClass::manifestDiff()}}.
 
 A project directory path works too: GiottoClass detects it with
 \code{\link[=resolveSource]{resolveSource()}} and calls these methods, so \code{objManifest("my_project")}
 is the same as \code{objManifest(gDirSource("my_project"))}.
 
-\code{giottoMulti} snapshots have no manifest or history yet.
+A \code{giottoMulti} snapshot's manifest and history describe the multi; each
+sample's are in that sample's own snapshot.
 }
 \examples{
 \dontrun{

@@ -17,9 +17,7 @@ NULL
 
 # Written into the staging folder, so they land with the object in one rename.
 # Derived from the object, so a failed write costs a convenience, never data.
-# giottoMulti has no manifest yet.
 .ss_gdsrc_write_sidecars <- function(x, dir) {
-    if (!inherits(x, "giotto")) return(invisible(FALSE))
     tryCatch(
         {
             objManifest(x, file = file.path(dir, .GDSRC_SNAPSHOT_MANIFEST))
@@ -58,16 +56,17 @@ NULL
 #' @title Read a snapshot's manifest or history
 #' @description
 #' [GiottoClass::objManifest()] and [GiottoClass::objHistory()] for a project
-#' directory: read what a `giotto` snapshot holds, and how it was produced,
-#' from the files [snapshotSave()] writes beside it, without loading the
-#' snapshot. The result is the same as calling them on the object when it
+#' directory: read what a `giotto` or `giottoMulti` snapshot holds, and how
+#' it was produced, from the files [snapshotSave()] writes beside it, without
+#' loading the snapshot. The result is the same as calling them on the object when it
 #' was saved, so a snapshot can go to [GiottoClass::manifestDiff()].
 #'
 #' A project directory path works too: GiottoClass detects it with
 #' [resolveSource()] and calls these methods, so `objManifest("my_project")`
 #' is the same as `objManifest(gDirSource("my_project"))`.
 #'
-#' `giottoMulti` snapshots have no manifest or history yet.
+#' A `giottoMulti` snapshot's manifest and history describe the multi; each
+#' sample's are in that sample's own snapshot.
 #' @param x `gDirSource`
 #' @param name `character` (optional) name of the snapshot. If NULL, the most
 #'   recently written one is used.
