@@ -118,3 +118,43 @@ test_that("a wrong-length rename is rejected at assignment", {
     expect_equal(pe@feat_ids, paste0("g", 1:6))
     expect_equal(pe@cell_ids, paste0("c", 1:5))
 })
+
+
+test_that("a union store's axes rename like a single store's", {
+    m1 <- .rn_mat(seed = 1L)
+    m2 <- .rn_mat(seed = 2L)
+    colnames(m2) <- paste0("d", seq_len(ncol(m2)))
+    u <- unionParquetExprStore(list(.rn_store(m1), .rn_store(m2)))
+
+    rownames(u) <- paste0("F", 1:6)
+    colnames(u) <- paste0("C", 1:10)
+    expect_equal(dimnames(u), list(paste0("F", 1:6), paste0("C", 1:10)))
+    got <- as.matrix(storeRead(u, output = "dgcmatrix"))
+    expect_equal(colnames(got), paste0("C", 1:10))
+    expect_equal(unname(got), unname(cbind(as.matrix(m1), as.matrix(m2))))
+
+    expect_error(colnames(u) <- letters[1:5],
+        "\\[unionParquetExprStore\\] cell names length")
+})
+
+test_that("normalizeGiotto runs on a multi of disk-backed samples", {
+    skip_if_not_installed("Giotto")
+
+    mk <- function(seed, prefix) {
+        m <- .rn_mat(seed = seed)
+        colnames(m) <- paste0(prefix, seq_len(ncol(m)))
+        g <- GiottoClass::createGiottoObject(expression = m, verbose = FALSE)
+        eo <- new("exprObj", name = "raw", exprMat = .rn_store(m),
+            spat_unit = "cell", feat_type = "rna")
+        GiottoClass::setExpression(g, x = eo, name = "raw", verbose = FALSE)
+    }
+    mg <- suppressMessages(GiottoClass::createGiottoMulti(list(
+        a = mk(1L, "c"), b = mk(2L, "c"))))
+    mg <- suppressWarnings(Giotto::normalizeGiotto(mg, scalefactor = 1e4,
+        scale_feats = FALSE, scale_cells = FALSE, verbose = FALSE))
+
+    norm <- GiottoClass::getExpression(mg, values = "normalized",
+        output = "exprObj")[]
+    expect_s4_class(norm, "unionParquetExprStore")
+    expect_equal(colnames(norm), c(paste0("a::c", 1:5), paste0("b::c", 1:5)))
+})

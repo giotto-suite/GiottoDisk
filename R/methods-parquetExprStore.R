@@ -1002,10 +1002,12 @@ setMethod("dimnames", "parquetExprStore",
 
 # `rownames<-` and `colnames<-` fall back to `dimnames<-`. Define the
 # setter so downstream Giotto code that does `rownames(x) <- ...` after
-# normalize works transparently with our class.
+# normalize works transparently with our class. On parquetExprBase so the
+# union a multi's joint expression reads through gets it too: a union maps
+# positions, and its `@feat_ids` / `@cell_ids` are labels as on one store.
 #' @export
 setMethod("dimnames<-",
-    signature(x = "parquetExprStore", value = "list"),
+    signature(x = "parquetExprBase", value = "list"),
     function(x, value) {
         # Length is checked here because nothing downstream does. `@feat_ids`
         # is the VIEW's names and must stay parallel to `@gene_idx`; a
@@ -1015,7 +1017,7 @@ setMethod("dimnames<-",
         # the axis gets named.
         .check <- function(v, n, axis) {
             if (n > 0L && length(v) != n) {
-                stop("[parquetExprStore] ", axis, " names length (",
+                stop("[", class(x)[[1L]], "] ", axis, " names length (",
                      length(v), ") != ", axis, " count (", n,
                      "). Names apply to the current view, which a subset ",
                      "may have narrowed.", call. = FALSE)

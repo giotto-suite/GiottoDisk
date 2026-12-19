@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.17
+
+## bug fixes
+- `normalizeGiotto()` runs on a `giottoMulti` of disk-backed samples (with GiottoClass 0.8.20). The union store holding the multi's joint expression now takes new row and column names, as a single expression store does.
+
 # GiottoDisk 0.0.0.16
 
 ## bug fixes
