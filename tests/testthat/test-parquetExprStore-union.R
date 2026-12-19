@@ -310,6 +310,57 @@ test_that("storeWrite from union with combined gene+cell subset", {
 
 # ---- saveRDS roundtrip of a union store ----------------------------------
 
+# Samples with different panels are each narrowed to the shared genes, so a
+# gene sits at a different on-disk col_id in each substore.
+.mixed_panel_union <- function() {
+    mk <- function(genes, prefix, seed) {
+        set.seed(seed)
+        m <- Matrix::rsparsematrix(length(genes), 6L, density = 0.6,
+            rand.x = function(n) as.double(sample.int(50L, n)))
+        dimnames(m) <- list(genes, paste0(prefix, seq_len(6L)))
+        m
+    }
+    ma <- mk(paste0("g", 1:5), "a", 1L)
+    mb <- mk(c("g0", "g5", "g3", "g1", "g6", "g2", "g4"), "b", 2L)
+    shared <- paste0("g", 1:5)
+    pa <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
+        ma)
+    pb <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
+        mb)
+    list(u = cbind2(pa[shared, ], pb[shared, ]),
+        m = cbind(ma[shared, ], mb[shared, ]))
+}
+
+test_that("union reads place genes per substore when on-disk layouts differ", {
+    x <- .mixed_panel_union()
+    u <- x$u
+    m <- x$m
+    expect_false(identical(u@stores[[1L]]@gene_idx, u@stores[[2L]]@gene_idx))
+    dg <- function(s) as.matrix(as(s, "dgCMatrix"))
+    expect_equal(dg(u), as.matrix(m))
+    expect_equal(dg(u[c("g4", "g1"), ]), as.matrix(m[c("g4", "g1"), ]))
+    cells <- c("a2", "b3", "b6")
+    expect_equal(dg(u[c("g4", "g1"), cells]),
+        as.matrix(m[c("g4", "g1"), cells]))
+    expect_equal(dg(u[, cells]), as.matrix(m[, cells]))
+})
+
+test_that("storeWrite from a union with differing on-disk layouts", {
+    x <- .mixed_panel_union()
+    for (g in list(NULL, c("g4", "g1"))) {
+        src <- if (is.null(g)) x$u else x$u[g, ]
+        exp <- if (is.null(g)) x$m else x$m[g, ]
+        out <- storeWrite(parquetExprStore(
+            path = tempfile(fileext = ".parquet")), src)
+        expect_equal(as.matrix(as(out, "dgCMatrix")), as.matrix(exp))
+        # the union remap the write path does not reach on its own
+        q <- dplyr::collect(.pestore_remap_query(src))
+        got <- Matrix::sparseMatrix(i = q$col_id, j = q$row_id, x = q$value,
+            dims = dim(exp), dimnames = dimnames(exp))
+        expect_equal(as.matrix(got), as.matrix(exp))
+    }
+})
+
 test_that("saveRDS roundtrip of unionParquetExprStore preserves slots + read", {
     s <- .cbind_pair()
     tmp <- tempfile(fileext = ".rds")
