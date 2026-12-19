@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.16
+
+## bug fixes
+- Reading a union expression store into a `dgCMatrix` places each sample's values under the right genes when the samples store genes in different on-disk order, as a `giottoMulti` of samples with different panels does. Values from every sample after the first were silently dropped or put under other genes.
+
 # GiottoDisk 0.0.0.15
 
 ## new

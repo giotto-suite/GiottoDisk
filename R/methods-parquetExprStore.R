@@ -522,30 +522,29 @@ setMethod("storeRead", signature("unionParquetExprStore"), function(store,
     # substores.
     df <- .pe_apply_post_ops_df(df, store@post_ops)
 
-    # j: union-global cell position from (source_id, row_id). Build a
-    # lookup per substore: orig_row_id within the substore's @cell_idx
-    # (or 1..n_cells if no subset) -> union-global position via offsets.
-    j_pos <- integer(nrow(df))
+    # Both axes resolve per substore, from its own (source_id, on-disk id).
+    # j: orig_row_id within the substore's @cell_idx (or 1..n_cells) ->
+    # union-global position via offsets. i: on-disk col_id -> gene position
+    # through the substore's own @gene_idx. Substores share feat_ids (names,
+    # in order) but not on-disk col_id layout: samples with different panels
+    # are each narrowed to the shared genes, so one gene sits at a different
+    # col_id in each.
+    j_pos <- rep(NA_integer_, nrow(df))
+    i_pos <- rep(NA_integer_, nrow(df))
     offset <- 0L
     for (s in store@stores) {
         ci <- if (length(s@cell_idx) > 0L) s@cell_idx
               else seq_len(as.integer(s@n_cells))
+        gi <- if (length(s@gene_idx) > 0L) s@gene_idx
+              else seq_len(as.integer(s@n_genes))
         n_keep <- length(ci)
         in_sub <- which(df$source_id == s@uid)
         if (length(in_sub) > 0L) {
-            j_local <- match(df$row_id[in_sub], ci)
-            j_pos[in_sub] <- offset + j_local
+            j_pos[in_sub] <- offset + match(df$row_id[in_sub], ci)
+            i_pos[in_sub] <- match(df$col_id[in_sub], gi)
         }
         offset <- offset + n_keep
     }
-    # i: gene position. Substores have aligned feat_ids by union
-    # invariant; the union's @gene_idx reflects any pending gene subset.
-    # Use the first substore's mapping for col_id -> gene position (same
-    # in every substore).
-    rep_store <- store@stores[[1L]]
-    gi <- if (length(rep_store@gene_idx) > 0L) rep_store@gene_idx
-          else seq_len(as.integer(rep_store@n_genes))
-    i_pos <- match(df$col_id, gi)
     x_col <- df$value
     rm(df)
 
@@ -851,16 +850,29 @@ setMethod(
     cell_remap <- arrow::as_arrow_table(cell_remap_dt)
 
     # ---- col_id (gene) remap table ----
-    # Gene-axis subset applies uniformly across union substores (the union's
-    # `[` method calls `s[i, ]` on each substore), so any substore's
-    # `@gene_idx` is representative.
-    gene_idx <- if (is_union) pe@stores[[1L]]@gene_idx else pe@gene_idx
-    do_gene_remap <- length(gene_idx) > 0L
-    if (do_gene_remap) {
-        gene_remap <- arrow::as_arrow_table(data.table::data.table(
-            col_id_orig = as.integer(gene_idx),
-            col_id_new  = as.integer(seq_along(gene_idx))
-        ))
+    # Per substore on a union: they share feat_ids (names, in order) but not
+    # on-disk col_id layout, so the same gene can sit at a different col_id
+    # in each.
+    subs <- if (is_union) pe@stores else list(pe)
+    do_gene_remap <- any(vapply(subs, function(s) length(s@gene_idx) > 0L,
+        logical(1L)))
+    gene_remap_dt <- if (!do_gene_remap) {
+        NULL
+    } else if (is_union) {
+        data.table::rbindlist(lapply(pe@stores, function(s) {
+            gi <- if (length(s@gene_idx) > 0L) s@gene_idx
+                  else seq_len(s@n_genes)
+            data.table::data.table(
+                source_id   = s@uid,
+                col_id_orig = as.integer(gi),
+                col_id_new  = seq_along(gi)
+            )
+        }))
+    } else {
+        data.table::data.table(
+            col_id_orig = as.integer(pe@gene_idx),
+            col_id_new  = seq_along(pe@gene_idx)
+        )
     }
 
     # ---- join + remap ----
@@ -877,13 +889,19 @@ setMethod(
             by = c("row_id" = "row_id_orig"))
     }
     q <- dplyr::mutate(q, row_id = row_id_new)
-    q <- dplyr::select(q, -dplyr::any_of(c("row_id_new", "source_id")))
+    q <- dplyr::select(q, -row_id_new)
     if (do_gene_remap) {
-        q <- dplyr::left_join(q, gene_remap,
-            by = c("col_id" = "col_id_orig"))
+        gene_by <- if (is_union) {
+            c("source_id" = "source_id", "col_id" = "col_id_orig")
+        } else {
+            c("col_id" = "col_id_orig")
+        }
+        q <- dplyr::left_join(q, arrow::as_arrow_table(gene_remap_dt),
+            by = gene_by)
         q <- dplyr::mutate(q, col_id = col_id_new)
         q <- dplyr::select(q, -col_id_new)
     }
+    q <- dplyr::select(q, -dplyr::any_of("source_id"))
     q <- dplyr::arrange(q, row_id, col_id)
     dplyr::select(q, row_id, col_id, value)
 }
