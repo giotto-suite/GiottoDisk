@@ -112,7 +112,8 @@
   store,
   extent = NULL,
   fields = NULL,
-  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt"),
+  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt",
+    "dbspatial"),
   callback = NULL,
   duckdb_params = list(),
   omit_internals = TRUE,
@@ -123,7 +124,8 @@
   store,
   extent = NULL,
   fields = NULL,
-  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt"),
+  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt",
+    "dbspatial"),
   callback = NULL,
   duckdb_params = list(),
   omit_internals = TRUE,
@@ -135,7 +137,8 @@
   extent = NULL,
   tile_idx = NULL,
   fields = NULL,
-  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt"),
+  output = c("query", "tibble", "terra", "sf", "duckdb", "sedona", "vertex_dt",
+    "dbspatial"),
   callback = NULL,
   duckdb_params = list(),
   omit_internals = TRUE,
@@ -174,6 +177,11 @@ context as duckdb handles parallelization internally.
 renumbered to the store's current view and nothing copied into the
 database. Takes \code{duckdb_params}. Applies \verb{@post_ops} as well as \verb{@ops},
 in the same query, so it holds the same values as \code{"dgcmatrix"}.
+\item "dbspatial" - (\code{parquetGeomBase} family; requires {dbSpatial}) a lazy
+\code{dbSpatial} over the same DuckDB scan as \code{"duckdb"}, with crops, ops
+and any pending transform applied and nothing copied into the
+database. A \code{\link[=centroids]{centroids()}} store reads as its centroid points. Takes
+\code{duckdb_params}.
 \item "sedona" - (requires {sedonadb}) produces a \code{sedonadb_dataframe}.
 All pending Arrow-phase ops (\verb{@ops}, \verb{@crop}, \verb{@window}) are
 applied via the Arrow pipeline before handing off. Pending affine

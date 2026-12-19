@@ -81,6 +81,9 @@
 - `storeRead(output = "dbmatrix")` returns an expression store as a lazy
   `dbMatrix` view over its parquet files, so `dbMatrix` arithmetic runs on it
   without copying the data into DuckDB.
+- `storeRead(output = "dbspatial")` returns a geometry store as a lazy
+  `dbSpatial` view over its parquet files, so `dbSpatial`'s sf-style verbs run
+  on it without copying the data into DuckDB.
 
 ## bug fixes
 - Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
