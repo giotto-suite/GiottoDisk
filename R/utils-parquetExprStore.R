@@ -143,6 +143,24 @@ NULL
 }
 
 
+# A union's ids are its substores' ids end to end: the constructor builds
+# them that way, and name-keyed reads (`.pe_axis_pos_map()`) resolve each
+# substore's ids against the union's. Anything that renames a union renames
+# the union's own slots and then calls this, so the union is the one source
+# and the substores cannot drift from it.
+.upe_push_ids <- function(x) {
+    offset <- 0L
+    x@stores <- lapply(x@stores, function(s) {
+        n <- as.integer(s@n_cells)
+        s@feat_ids <- x@feat_ids
+        s@cell_ids <- x@cell_ids[offset + seq_len(n)]
+        offset <<- offset + n
+        s
+    })
+    x
+}
+
+
 # Total stored values in the CURRENT VIEW, from the cached marginals.
 #
 # Exact when at most one axis is narrowed. With both narrowed, the gene axis

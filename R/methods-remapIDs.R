@@ -59,10 +59,7 @@ setMethod("remapIDs", signature(x = "ANY", y = "parquetExprStore"),
 #' @export
 setMethod("remapIDs", signature(x = "ANY", y = "unionParquetExprStore"),
     function(x, y, ..., namespace = NULL, rename = NULL, ids = "cell") {
-        y@stores <- lapply(y@stores, function(s) {
-            remapIDs(x, s, namespace = namespace, rename = rename, ids = ids)
-        })
-        .pe_remap_slot(y, namespace, rename, ids)
+        .upe_push_ids(.pe_remap_slot(y, namespace, rename, ids))
     }
 )
 
