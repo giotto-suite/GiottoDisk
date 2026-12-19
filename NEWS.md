@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.18
+
+## bug fixes
+- A `giottoMulti` snapshot is saved with its own `manifest.json` and `history.ndjson`, so `objManifest()` and `objHistory()` read it from the project directory as they do a `giotto` snapshot. They were written only for each sample's snapshot.
+
 # GiottoDisk 0.0.0.17
 
 ## bug fixes
