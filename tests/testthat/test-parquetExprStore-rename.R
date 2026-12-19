@@ -137,6 +137,23 @@ test_that("a union store's axes rename like a single store's", {
         "\\[unionParquetExprStore\\] cell names length")
 })
 
+test_that("a renamed union reads by its new names", {
+    # substores whose genes sit at different on-disk col_ids; reads that
+    # resolve by name go through each substore's own ids
+    x <- .mixed_panel_union()
+    u <- x$u
+    m <- as.matrix(x$m)
+    rownames(u) <- paste0("F", 1:5)
+    colnames(u) <- paste0("C", 1:12)
+    dimnames(m) <- list(paste0("F", 1:5), paste0("C", 1:12))
+    expect_equal(rowSums(u), rowSums(m))
+    expect_equal(colSums(u), colSums(m))
+    expect_equal(as.matrix(as(u, "dgCMatrix")), m)
+    expect_equal(as.matrix(as(u[c("F4", "F1"), c("C2", "C9")], "dgCMatrix")),
+        m[c("F4", "F1"), c("C2", "C9")])
+})
+
+
 test_that("normalizeGiotto runs on a multi of disk-backed samples", {
     skip_if_not_installed("Giotto")
 

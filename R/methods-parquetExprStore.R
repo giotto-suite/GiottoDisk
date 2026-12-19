@@ -1031,6 +1031,7 @@ setMethod("dimnames<-",
             .check(value[[2L]], as.integer(x@n_cells), "cell")
             x@cell_ids <- as.character(value[[2L]])
         }
+        if (inherits(x, "unionParquetExprStore")) x <- .upe_push_ids(x)
         x
     }
 )

@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.21
+
+## bug fixes
+- Renaming the rows or columns of a union expression store renames its samples too. Reads that look features or cells up by name, such as `rowSums()`, statistics, filtering and slicing by name, found nothing after a rename and returned zeros.
+
 # GiottoDisk 0.0.0.20
 
 ## bug fixes

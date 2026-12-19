@@ -95,6 +95,23 @@ test_that("a union expression store prefixes itself and its substores", {
     expect_identical(colnames(storeRead(u, output = "dgcmatrix")), want)
 })
 
+test_that("a remapped union reads by its new ids", {
+    # substores whose genes sit at different on-disk col_ids
+    x <- .mixed_panel_union()
+    m <- as.matrix(x$m)
+    ren <- stats::setNames(paste0("F", 1:5), paste0("g", 1:5))
+    u <- remapIDs(NULL, x$u, rename = ren, ids = "feat")
+    u <- remapIDs(NULL, u, namespace = "s")
+    dimnames(m) <- list(unname(ren[rownames(m)]), paste0("s::", colnames(m)))
+    for (s in u@stores) {
+        expect_identical(s@feat_ids, rownames(m))
+    }
+    expect_identical(unlist(lapply(u@stores, colnames)), colnames(m))
+    expect_equal(rowSums(u), rowSums(m))
+    expect_equal(as.matrix(as(u[c("F4", "F1"), c("s::b3", "s::a2")],
+        "dgCMatrix")), m[c("F4", "F1"), c("s::a2", "s::b3")])
+})
+
 # polygon stores: the prefix is an op in the chain -------------------------
 
 .remap_backed_poly <- function(n = 6L) {
