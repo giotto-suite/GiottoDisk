@@ -1031,6 +1031,20 @@ setMethod("dimnames<-",
             .check(value[[2L]], as.integer(x@n_cells), "cell")
             x@cell_ids <- as.character(value[[2L]])
         }
+        # A union's reads resolve each substore's ids against its own, so
+        # the names go down to the substores, as remapIDs() sends them:
+        # every substore carries the shared feat_ids and its share of the
+        # cell_ids.
+        if (inherits(x, "unionParquetExprStore")) {
+            offset <- 0L
+            x@stores <- lapply(x@stores, function(s) {
+                n <- as.integer(s@n_cells)
+                s@feat_ids <- x@feat_ids
+                s@cell_ids <- x@cell_ids[offset + seq_len(n)]
+                offset <<- offset + n
+                s
+            })
+        }
         x
     }
 )
