@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.19
+
+## changes
+- `sourceInfo()` and `snapshotInfo(sizes = TRUE)` size a project's folders about 5x faster: a vault with a 60k-file store went from 2 s to 0.4 s per call.
+
 # GiottoDisk 0.0.0.18
 
 ## bug fixes

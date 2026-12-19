@@ -1008,6 +1008,11 @@ as.data.frame.gDirSource <- function(x, ...) {
 }
 
 .gdsrc_dir_bytes <- function(dir) {
+    # A sum needs no order: list.files() sorts in the session's collation,
+    # which was 85% of sizing a 60k-file folder under C.UTF-8
+    old <- Sys.getlocale("LC_COLLATE")
+    Sys.setlocale("LC_COLLATE", "C")
+    on.exit(Sys.setlocale("LC_COLLATE", old), add = TRUE)
     f <- list.files(dir, recursive = TRUE, full.names = TRUE, all.files = TRUE)
     sum(file.info(f)$size, na.rm = TRUE)
 }

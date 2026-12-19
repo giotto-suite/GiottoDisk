@@ -122,3 +122,15 @@ describe("sourceInfo()", {
         expect_output(print(s), "prunable +: none")
     })
 })
+
+test_that(".gdsrc_dir_bytes sums a folder's files and keeps the session's collation", {
+    td <- tempfile("dirbytes")
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+    dir.create(file.path(td, "a", "b"), recursive = TRUE)
+    writeBin(raw(10), file.path(td, "a", "x.bin"))
+    writeBin(raw(5), file.path(td, "a", "b", "Y.bin"))
+    writeBin(raw(3), file.path(td, ".hidden"))
+    before <- Sys.getlocale("LC_COLLATE")
+    expect_identical(.gdsrc_dir_bytes(td), 18)
+    expect_identical(Sys.getlocale("LC_COLLATE"), before)
+})
