@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.20
+
+## bug fixes
+- `storeRead(output = "dbmatrix")` on a union expression store places each sample's values under the right genes when the samples store genes in different on-disk order, as a `giottoMulti` of samples with different panels does. Values from samples after the first were dropped or put under other genes.
+
 # GiottoDisk 0.0.0.19
 
 ## changes

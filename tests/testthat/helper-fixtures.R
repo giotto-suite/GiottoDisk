@@ -46,3 +46,24 @@ make_tile_pts <- function() {
         crs = ""
     )
 }
+
+# Samples with different panels are each narrowed to the shared genes, so a
+# gene sits at a different on-disk col_id in each substore.
+.mixed_panel_union <- function() {
+    mk <- function(genes, prefix, seed) {
+        set.seed(seed)
+        m <- Matrix::rsparsematrix(length(genes), 6L, density = 0.6,
+            rand.x = function(n) as.double(sample.int(50L, n)))
+        dimnames(m) <- list(genes, paste0(prefix, seq_len(6L)))
+        m
+    }
+    ma <- mk(paste0("g", 1:5), "a", 1L)
+    mb <- mk(c("g0", "g5", "g3", "g1", "g6", "g2", "g4"), "b", 2L)
+    shared <- paste0("g", 1:5)
+    pa <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
+        ma)
+    pb <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
+        mb)
+    list(u = cbind2(pa[shared, ], pb[shared, ]),
+        m = cbind(ma[shared, ], mb[shared, ]))
+}
