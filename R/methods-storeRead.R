@@ -26,6 +26,11 @@
 #'   * "duckdb" - (requires {duckdb} and {dbplyr}) produces a `tbl_dbi`
 #'      lazy query. **Note:** should not be used in a parallelized
 #'      context as duckdb handles parallelization internally.
+#'   * "dbmatrix" - (`parquetExprStore` family; requires {dbMatrix}) a lazy
+#'      `dbSparseMatrix` over the same DuckDB scan as `"duckdb"`, with ids
+#'      renumbered to the store's current view and nothing copied into the
+#'      database. Takes `duckdb_params`. Applies `@post_ops` as well as `@ops`,
+#'      in the same query, so it holds the same values as `"dgcmatrix"`.
 #'   * "sedona" - (requires {sedonadb}) produces a `sedonadb_dataframe`.
 #'      All pending Arrow-phase ops (`@ops`, `@crop`, `@window`) are
 #'      applied via the Arrow pipeline before handing off. Pending affine
@@ -1238,6 +1243,96 @@ sd_view_ref <- function(sdf) {
     tbl <- dplyr::tbl(conn, final_view_name)
     attr(tbl, "view_name") <- base_view_name
     tbl
+}
+
+
+# .pestore_to_dbmatrix ####
+#
+# A dbSparseMatrix view over the `.pestore_to_duckdb()` scan. Nothing is
+# copied: the scan already carries the subset predicates and @ops, and this
+# renumbers both axes to view positions and wraps the result.
+#
+# Renumbering comes after the op chain because op payloads are keyed by
+# on-disk id (adr/0003). Positions follow @cell_idx / @gene_idx order, which
+# is not sorted (HVF-ranked gene subsets are the usual case), so they come
+# from a lookup table, never from a rank over the ids. A union needs the cell
+# lookup even without a subset, since row_id repeats across substores; the
+# lookup mirrors `.pestore_remap_query()`.
+#
+# Unlike "duckdb", this output is the matrix's values, so @post_ops run too.
+# A lazy carrier never leaves the engine, so the suffix simply continues the
+# same query (executors are keyed by op type and carrier, not slot: adr/0004).
+.pestore_to_dbmatrix <- function(store, duckdb_params = list()) {
+    GiottoUtils::package_check("dbMatrix")
+    checkmate::assert_list(duckdb_params)
+
+    conn <- duckdb_params$conn %||% .duckdb_connect()
+    x <- .pestore_to_duckdb(store, duckdb_params = list(conn = conn))
+    x <- .pe_apply_ops(x, store@post_ops)
+    row_id <- col_id <- NULL  # NSE
+
+    register_lut <- function(df) {
+        name <- tolower(paste0("gd_pe_lut_", .make_uid()))
+        duckdb::duckdb_register_arrow(conn, name, arrow::as_arrow_table(df))
+        dplyr::tbl(conn, name)
+    }
+    axis_lut <- function(idx, n, col, pos) {
+        orig <- if (length(idx) > 0L) idx else seq_len(n)
+        stats::setNames(data.frame(as.integer(orig), seq_along(orig)),
+            c(col, pos))
+    }
+
+    if (inherits(store, "unionParquetExprStore")) {
+        offset <- 0L
+        cell_lut <- lapply(store@stores, function(s) {
+            lut <- axis_lut(s@cell_idx, s@n_cells, "row_id", "j_pos")
+            lut$j_pos <- lut$j_pos + offset
+            offset <<- offset + nrow(lut)
+            cbind(source_id = s@uid, lut)
+        })
+        x <- dplyr::inner_join(x, register_lut(do.call(rbind, cell_lut)),
+            by = c("source_id", "row_id"))
+        # gene subsets apply to every substore alike
+        gene_idx <- store@stores[[1L]]@gene_idx
+    } else {
+        if (length(store@cell_idx) > 0L) {
+            x <- dplyr::inner_join(x, register_lut(
+                axis_lut(store@cell_idx, 0L, "row_id", "j_pos")),
+                by = "row_id")
+        } else {
+            x <- dplyr::mutate(x, j_pos = row_id)
+        }
+        gene_idx <- store@gene_idx
+    }
+    if (length(gene_idx) > 0L) {
+        x <- dplyr::inner_join(x, register_lut(
+            axis_lut(gene_idx, 0L, "col_id", "i_pos")), by = "col_id")
+    } else {
+        x <- dplyr::mutate(x, i_pos = col_id)
+    }
+
+    # storage axes are i = gene (col_id), j = cell (row_id)
+    ij <- .pe_orient(store, "i_pos", "j_pos")
+    x <- dplyr::transmute(x,
+        i = !!rlang::sym(ij[[1L]]),
+        j = !!rlang::sym(ij[[2L]]),
+        x = dplyr::sql("CAST(value AS DOUBLE)"))
+
+    view_name <- duckdb_params$name %||%
+        tolower(paste0("gd_pe_dbm_", .make_uid()))
+    DBI::dbExecute(conn, sprintf('CREATE OR REPLACE TEMP VIEW "%s" AS %s',
+        view_name, as.character(dbplyr::remote_query(x))))
+
+    methods::new(
+        methods::getClass("dbSparseMatrix", where = asNamespace("dbMatrix")),
+        value = dplyr::tbl(conn, view_name),
+        name = view_name,
+        init = TRUE,
+        dims = as.integer(dim(store)),
+        dim_names = lapply(dimnames(store), function(d) {
+            factor(d, levels = unique(d))
+        })
+    )
 }
 
 # `conn` and `name` are keys of `duckdb_params`, not arguments of `storeRead`.

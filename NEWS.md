@@ -78,6 +78,9 @@
 ## new features
 - `storeWrite()` to a `parquetGeomTileStore` takes `scale`, per-axis factors
   multiplied into the coordinates as they are written.
+- `storeRead(output = "dbmatrix")` returns an expression store as a lazy
+  `dbMatrix` view over its parquet files, so `dbMatrix` arithmetic runs on it
+  without copying the data into DuckDB.
 
 ## bug fixes
 - Motif enrichment on a backed network (`analyzeData()` with a `smotifParam`):
