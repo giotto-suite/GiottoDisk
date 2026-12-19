@@ -94,6 +94,20 @@ test_that("dbmatrix on a union renumbers across substores", {
 })
 
 
+test_that("dbmatrix on a union places genes per substore", {
+    skip_if_no_dbmatrix()
+    # substores whose genes sit at different on-disk col_ids
+    x <- .mixed_panel_union()
+    for (u in list(x$u, x$u[c("g4", "g1"), ],
+        x$u[c("g4", "g1"), c("a2", "b3", "b6")])) {
+        out <- .expect_dbm_parity(u)
+        ref <- x$m[rownames(u), colnames(u), drop = FALSE]
+        expect_equal(as.matrix(methods::as(out, "dgCMatrix")),
+            as.matrix(ref), tolerance = 1e-10)
+    }
+})
+
+
 test_that("dbMatrix ops run on the view", {
     skip_if_no_dbmatrix()
     m <- .dbm_mat(seed = 38)

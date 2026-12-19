@@ -1362,8 +1362,20 @@ sd_view_ref <- function(sdf) {
         })
         x <- dplyr::inner_join(x, register_lut(do.call(rbind, cell_lut)),
             by = c("source_id", "row_id"))
-        # gene subsets apply to every substore alike
-        gene_idx <- store@stores[[1L]]@gene_idx
+        # Per substore, like the cells: substores share feat_ids but not
+        # on-disk col_id layout, so one gene can sit at a different col_id
+        # in each.
+        if (any(vapply(store@stores, function(s) length(s@gene_idx) > 0L,
+            logical(1L)))) {
+            gene_lut <- lapply(store@stores, function(s) {
+                cbind(source_id = s@uid,
+                    axis_lut(s@gene_idx, s@n_genes, "col_id", "i_pos"))
+            })
+            x <- dplyr::inner_join(x, register_lut(do.call(rbind, gene_lut)),
+                by = c("source_id", "col_id"))
+        } else {
+            x <- dplyr::mutate(x, i_pos = col_id)
+        }
     } else {
         if (length(store@cell_idx) > 0L) {
             x <- dplyr::inner_join(x, register_lut(
@@ -1372,13 +1384,13 @@ sd_view_ref <- function(sdf) {
         } else {
             x <- dplyr::mutate(x, j_pos = row_id)
         }
-        gene_idx <- store@gene_idx
-    }
-    if (length(gene_idx) > 0L) {
-        x <- dplyr::inner_join(x, register_lut(
-            axis_lut(gene_idx, 0L, "col_id", "i_pos")), by = "col_id")
-    } else {
-        x <- dplyr::mutate(x, i_pos = col_id)
+        if (length(store@gene_idx) > 0L) {
+            x <- dplyr::inner_join(x, register_lut(
+                axis_lut(store@gene_idx, 0L, "col_id", "i_pos")),
+                by = "col_id")
+        } else {
+            x <- dplyr::mutate(x, i_pos = col_id)
+        }
     }
 
     # storage axes are i = gene (col_id), j = cell (row_id)
