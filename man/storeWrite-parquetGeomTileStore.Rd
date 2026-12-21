@@ -87,6 +87,7 @@
   buffer_rows = NULL,
   compression = .parquet_compression(),
   dropcols = character(0L),
+  transcript_ids = TRUE,
   verbose = NULL,
   ...
 )
@@ -182,6 +183,9 @@ per tile. Default: derived like \code{window_rows}}
 \item{dropcols}{attribute columns not to write}
 
 \item{qv_threshold}{minimum quality score kept (\code{NULL} keeps all)}
+
+\item{transcript_ids}{Atera: write \code{transcript_id}, synthesized from
+each transcript's place in the archive (v6 archives ship no ids)}
 }
 \description{
 Write geometry data to hive-partitoned spatially tiled parquets. The partition

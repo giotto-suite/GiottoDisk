@@ -191,10 +191,24 @@ test_that("importAteraDisk builds a gobject from the raw Atera folder", {
         return_giottoPoints = TRUE)[]
     expect_s4_class(pts, "parquetGeomTileStore")
     expect_identical(nrow(dplyr::collect(storeRead(pts))), 1011L)
+    # Atera ships no transcript ids; none are made up by default
+    expect_false("transcript_id" %in% colnames(pts))
     pe <- GiottoClass::getExpression(g, spat_unit = "cell",
         feat_type = "rna", values = "raw")[]
     expect_length(pe@cell_ids, 13L)
     expect_identical(nrow(dplyr::collect(storeRead(pe))), 308L)
+})
+
+test_that("transcript_ids = TRUE synthesizes the transcript ids", {
+    withr::local_options(giottodisk.artifact_dump = withr::local_tempdir())
+    withr::local_options(tilework.warn_sequential = FALSE)
+    rdr <- importAteraDisk(av6, backend = withr::local_tempdir(),
+        qv_threshold = 30, transcript_ids = TRUE)
+    expect_true(rdr$transcript_ids)
+    st <- rdr$load_transcripts(output = "store", cores = 1L)
+    tx <- av6_tx_table()
+    expect_setequal(dplyr::pull(dplyr::collect(storeRead(st)), "transcript_id"),
+        as.character(tx$transcript_id[tx$qv >= 30]))
 })
 
 test_that("create_gobject loads the morphology_2d images by default", {

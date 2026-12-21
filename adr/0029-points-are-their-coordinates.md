@@ -57,8 +57,9 @@ their own.
   without a rule of its own; the writer only has to drop the source's `geo`
   schema metadata, which arrow carries along.
 - WKB is built with `wk` (Suggests), only when the option asks for it.
-- GiottoIngest's Atera zarr writer (`gi_atera_tx_cells()`) has no switch yet and
-  still writes `geom`; it is ignored on read like any other on-disk WKB.
+- GiottoIngest's Atera zarr writer (`gi_atera_tx_cells()`) leaves `geom` out
+  from builds with the `points_atera_zarr_cols` capability; an older build
+  falls back to the R writer.
 - No Z yet. A `z_index` column would follow the same rule, but the Morton sort
   is 2D, so it needs its own decision.
 

@@ -185,20 +185,26 @@ test_that("Atera v1 zarr transcripts: the Rust decoder writes the R store", {
     skip_if_not(.gd_ingest("points_atera_zarr"))
     av6 <- testthat::test_path("fixtures", "atera_v6", "transcripts.zarr.zip")
     skip_if_not(file.exists(av6))
-    write <- function(src) sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6),
-        store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
-        workers = 1L, window_rows = 300L, buffer_rows = 500L)
-    # gi_atera_tx_cells() has no switch for the WKB `geom` yet, so the R
-    # reference writes it too
-    b <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
-        .both_paths(write))
-    expect_identical(length(b$r@tiles@metadata$n_records), 16L)
-    .expect_same_store(b)
-    # part files: the same per tile (several flushes per tile here)
-    for (d in basename(.tile_dirs(b$r))) {
-        expect_identical(
-            sort(list.files(file.path(.idpath(b$rs@path, b$rs@uid), d))),
-            sort(list.files(file.path(.idpath(b$r@path, b$r@uid), d))))
+    write <- function(tid) function(src) sourceWrite(src,
+        GiottoDisk:::tenxZarrTxInput(av6), store_type = "parquetGeomTile",
+        threshold = 100, qv_threshold = 30, workers = 1L, window_rows = 300L,
+        buffer_rows = 500L, transcript_ids = tid)
+    # every column, then the importer's default: no `geom`, no
+    # `transcript_id` (which needs a build that can leave them out)
+    sets <- list(list(wkb = TRUE, tid = TRUE), list(wkb = FALSE, tid = FALSE))
+    if (!.gd_ingest("points_atera_zarr_cols")) sets <- sets[1L]
+    for (st in sets) {
+        b <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = st$wkb),
+            .both_paths(write(st$tid)))
+        expect_identical(length(b$r@tiles@metadata$n_records), 16L)
+        .expect_same_store(b)
+        expect_identical("transcript_id" %in% colnames(b$rs), st$tid)
+        # part files: the same per tile (several flushes per tile here)
+        for (d in basename(.tile_dirs(b$r))) {
+            expect_identical(
+                sort(list.files(file.path(.idpath(b$rs@path, b$rs@uid), d))),
+                sort(list.files(file.path(.idpath(b$r@path, b$r@uid), d))))
+        }
     }
 })
 

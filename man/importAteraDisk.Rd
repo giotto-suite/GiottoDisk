@@ -4,7 +4,12 @@
 \alias{importAteraDisk}
 \title{Import an Atera assay (disk-backed)}
 \usage{
-importAteraDisk(atera_dir = NULL, backend, qv_threshold = 20)
+importAteraDisk(
+  atera_dir = NULL,
+  backend,
+  qv_threshold = 20,
+  transcript_ids = FALSE
+)
 }
 \arguments{
 \item{atera_dir}{Atera output directory}
@@ -14,6 +19,10 @@ path to one}
 
 \item{qv_threshold}{minimum Phred-scaled quality score retained for
 transcripts}
+
+\item{transcript_ids}{whether transcripts get a \code{transcript_id} column.
+Atera ships no transcript ids, so \code{TRUE} synthesizes one from each
+transcript's place in the archive. Default \code{FALSE}.}
 }
 \value{
 \code{AteraDiskReader} object

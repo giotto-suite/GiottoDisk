@@ -269,6 +269,8 @@ tenxZarrTxInput <- function(zarr_path) {
 #'   grid cell or FOV is written as about (its rows / `buffer_rows`) files
 #'   per tile. Default: derived like `window_rows`
 #' @param dropcols attribute columns not to write
+#' @param transcript_ids Atera: write `transcript_id`, synthesized from
+#'   each transcript's place in the archive (v6 archives ship no ids)
 #' @export
 setMethod(
     "storeWrite",
@@ -277,7 +279,7 @@ setMethod(
         flip_vertical = TRUE, workers = .par_workers(),
         window_rows = NULL, buffer_rows = NULL,
         compression = .parquet_compression(), dropcols = character(0L),
-        verbose = NULL, ...) {
+        transcript_ids = TRUE, verbose = NULL, ...) {
         vmsg(.is_debug = TRUE,
             "[storeWrite] parquetGeomTileStore,tenxZarrTxInput")
         src <- .zarr_open(data@path)
@@ -301,7 +303,9 @@ setMethod(
             .atera_tx_cell_worker(data@path, cell, plan, root, store@uid,
                 qv_threshold = qv_threshold, flip = flip_vertical,
                 window_rows = window_rows, buffer_rows = buffer_rows,
-                compression = compression, dropcols = as.character(dropcols))
+                compression = compression,
+                dropcols = c(as.character(dropcols),
+                    if (!isTRUE(transcript_ids)) "transcript_id"))
         }
         # Rust path (GiottoIngest): every grid cell on threads in this
         # process; otherwise, on unix every grid cell runs in a forked child,
@@ -311,7 +315,7 @@ setMethod(
             qv_threshold = qv_threshold, flip = flip_vertical,
             window_rows = window_arg, buffer_rows = buffer_arg,
             compression = compression, dropcols = as.character(dropcols),
-            verbose = verbose)
+            transcript_ids = isTRUE(transcript_ids), verbose = verbose)
         if (is.null(res)) res <- if (.Platform$OS.type == "unix") {
             .mclapply_fresh(cells, run_one, workers)
         } else if (workers > 1L) {

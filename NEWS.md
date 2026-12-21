@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.23
+
+## changes
+- Atera transcripts no longer get a made-up `transcript_id` (Atera ships none); `importAteraDisk(transcript_ids = TRUE)` adds one.
+
 # GiottoDisk 0.0.0.22
 
 ## breaking changes
