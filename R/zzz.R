@@ -43,6 +43,10 @@
     # -- compiled kernels (GiottoKernels, Suggests). Used when installed;
     #    FALSE forces the R implementation.
     init_option("giottodisk.use_kernels", TRUE)
+    # -- crops: a convex crop region with more sides than this is tested
+    # exactly on the rows its bounding box keeps, not as one comparison per
+    # side (measured cost about 0.3 ms per side per 20M rows on DuckDB)
+    init_option("giottodisk.crop_halfplane_max", 64L)
     # -- Rust ingest backend (GiottoIngest, Suggests). Used when installed
     #    for tiled transcript writes; FALSE forces the R implementation.
     init_option("giottodisk.use_ingest", TRUE)

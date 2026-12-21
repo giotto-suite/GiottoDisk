@@ -96,7 +96,8 @@ the cull and prove it returns a superset.
 elongated polygons (a 10×1 cell gives 1.78 against a half-length of 5). Rule 3
 is exact by construction only with a recorded maximum half-extent per axis;
 until then, the pad is `max_poly_radius * (1 + poly_buf_factor)`, as in
-`calculateOverlap()`.
+`calculateOverlap()`. (Recorded since 0.0.0.22 as `max_half_extent`; the
+radius remains only as the fallback for stores written before it.)
 
 Revisit the store-level statistic if polygons of very different scales share a
 store (one outlier widens every read): first a per-tile pad in the tile plan's

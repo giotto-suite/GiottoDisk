@@ -372,7 +372,7 @@ runtime / live-query rationale and edge cases.
 |-------|-----------|----------------|
 | `@params$disk_extent` | `storeWrite(,SpatVector)` → `ext(data)`; tile stores → tile plan bounds | GeoParquet `bbox` metadata; `show()` fast path |
 | `@params$crs` | `storeWrite(,SpatVector)` → `terra::crs(data)`; tile stores → propagated from first written tile | `as.terra`/`as.sf` output; GeoParquet metadata |
-| `@params$max_poly_radius` | `storeWrite(,SpatVector)` polygons → `sqrt(max_expanse/pi)`; tile stores → max over tiles | `calculateOverlap` `pad_y` |
+| `@params$max_half_extent` | `storeWrite(,SpatVector)` polygons → c(x, y), farthest vertex from the stored centroid per axis; tile stores → max over tiles | `calculateOverlap` `pad_y`, `spatRelate()` pre-cull pad (`.pgeom_reach()`; stores written before it fall back to `max_poly_radius`) |
 | `@params$use_xy_as_geom` | `terra::centroids()` → `TRUE` | `storeRead` geom path selector; `as.data.frame(geom="XY")` guard |
 
 `@geomtype` slot — set by: `storeWrite(,SpatVector)`, `storeWrite(TileStore,*)` from `type` param,
@@ -705,7 +705,7 @@ replaced, adr/0027); the loser re-reads and retries. No lock.
 layout and returns `freeTilePlan` for reuse. Auto-threshold via `.auto_threshold(n, type)`.
 
 ### parquetGeomStore params
-- `.pgeom_max_poly_radius`: max polygon radius for `pad_y` in `calculateOverlap`
+- `.pgeom_max_half_extent` / `.pgeom_reach`: how far a polygon reaches past its centroid, for padding centroid culls (`calculateOverlap`, `spatRelate()`)
 - `.gdsrc_allocate_artifact_dir(p, uid, create)`: returns **named** character (name = uid)
 - `.move_path(from, to)`: `file.rename` with cross-device fallback
 

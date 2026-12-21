@@ -1,3 +1,12 @@
+# GiottoDisk 0.0.0.24
+
+## enhancements
+- A view's crops on a disk-backed object run as a filter on the spatial locations instead of reading every cell's location into terra and testing it. Needs GiottoClass 0.9.3, whose view optimizer folds crops into one native-frame step first; a box filters on ranges, a convex region adds one comparison per side (up to `giottodisk.crop_halfplane_max`, 64), and anything else is tested exactly on the rows its bounding box keeps.
+- Polygon stores record `max_half_extent`, the farthest a polygon reaches from its centroid per axis, in place of the equal-area `max_poly_radius`. `calculateOverlap()` pads by it; stores written before fall back to the radius.
+
+## bug fixes
+- `spatRelate()` with `intersects` (and `touches`, `overlaps`, `crosses`, `contains`, `covers`) on a polygon store no longer drops polygons whose centroid lies outside the region's bounding box; its pre-cull is padded by the half-extent, or skipped for stores written without one.
+
 # GiottoDisk 0.0.0.23
 
 ## changes

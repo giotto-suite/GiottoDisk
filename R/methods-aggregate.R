@@ -31,12 +31,13 @@
 #'   around each tile extent when fetching points.
 #'   * `parquetGeomStore` dispatch: padding around each polygon tile. Default `500`.
 #'   * `parquetGeomTileStore` dispatch: padding around each point tile. When
-#'     `NULL` (default), derived from `x@params$max_poly_radius * (1 + poly_buf_factor)`.
-#'     Supply a value directly when `max_poly_radius` was not recorded at write time.
-#' @param poly_buf_factor (optional) `numeric`. Fractional buffer beyond
-#'   `x@params$max_poly_radius` (auto-computed at write time) applied around
-#'   each point tile extent when fetching points. Default `0.15`. Ignored when
-#'   `pad_y` is supplied directly.
+#'     `NULL` (default), the farthest a polygon reaches from its centroid
+#'     (`x@params$max_half_extent`, recorded at write time). Supply a value
+#'     directly for a store written without it.
+#' @param poly_buf_factor (optional) `numeric`. For stores written before
+#'   `max_half_extent` was recorded: fractional buffer beyond their
+#'   `max_poly_radius` (an equal-area radius, not a bound for elongated
+#'   polygons). Default `0.15`. Ignored when `pad_y` is supplied directly.
 #' @param tile_idx (optional) `integerlike`. When `y` is a
 #'   `parquetGeomTileStore`, restrict processing to these tile indices only.
 #'   `NULL` (default) processes all tiles. Ignored unless `engine = "terra"`.
@@ -378,21 +379,22 @@ setMethod("calculateOverlap", signature("parquetGeomStore", "giottoBinPoints"),
         tile_sel <- tile_sel[i = as.integer(tile_idx), drop = FALSE]
     }
 
-    # polygon buffer: explicit pad_y takes priority; otherwise derive from
-    # max_poly_radius. Error loudly if neither is available.
+    # polygon buffer: explicit pad_y takes priority; otherwise how far a
+    # polygon reaches past its centroid. Error loudly if neither is available.
     poly_buffer <- if (!is.null(pad_y)) {
         pad_y
     } else {
-        r <- .pgeom_max_poly_radius(x)
-        if (is.null(r) || is.na(r) || r <= 0) {
+        r <- .pgeom_reach(x, poly_buf_factor)
+        if (is.null(r)) {
             stop(
-                "[calculateOverlap] `x@params$max_poly_radius` is missing or zero -- ",
+                "[calculateOverlap] the polygon store records no ",
+                "`max_half_extent` (or `max_poly_radius`) -- ",
                 "padding cannot be derived automatically.\n",
                 "Supply `pad_y` directly (in data units) to set the point fetch buffer.",
                 call. = FALSE
             )
         }
-        r * (1 + poly_buf_factor)
+        r
     }
 
     # resolve columns to fetch -- avoids materializing unused attributes
@@ -491,14 +493,15 @@ setMethod("calculateOverlap", signature("parquetGeomStore", "giottoBinPoints"),
         warning("[calculateOverlap] no point tiles found", call. = FALSE)
         return(.overlap_store(dir))
     }
-    r <- .pgeom_max_poly_radius(x)
-    if (is.null(r) || is.na(r) || r <= 0) {
-        stop("[calculateOverlap] `x@params$max_poly_radius` is missing or ",
-            "zero; the polygon fetch pad cannot be derived", call. = FALSE)
+    r <- .pgeom_reach(x, poly_buf_factor)
+    if (is.null(r)) {
+        stop("[calculateOverlap] the polygon store records no ",
+            "`max_half_extent` (or `max_poly_radius`); the polygon fetch pad ",
+            "cannot be derived", call. = FALSE)
     }
     # polygons are fetched by centroid (adr/0021): pad by the polygon radius
     # and the reach of a bin's square from its point
-    pad <- r * (1 + poly_buf_factor) + bin_geom$width +
+    pad <- r + bin_geom$width +
         sum(abs(bin_geom$offset))
     extra_cols <- keep_cols %||% character(0L)
     if ("count" %in% colnames(y) && !"count" %in% c(feat_id_col, extra_cols)) {

@@ -72,8 +72,9 @@ around each tile extent when fetching points.
 \itemize{
 \item \code{parquetGeomStore} dispatch: padding around each polygon tile. Default \code{500}.
 \item \code{parquetGeomTileStore} dispatch: padding around each point tile. When
-\code{NULL} (default), derived from \code{x@params$max_poly_radius * (1 + poly_buf_factor)}.
-Supply a value directly when \code{max_poly_radius} was not recorded at write time.
+\code{NULL} (default), the farthest a polygon reaches from its centroid
+(\code{x@params$max_half_extent}, recorded at write time). Supply a value
+directly for a store written without it.
 }}
 
 \item{engine}{\code{character} one of \code{"terra"}, \code{"duckdb"} or \code{"sedona"}, or
@@ -104,10 +105,10 @@ into the result. \code{"count"} is auto-included if present in \code{y}.}
 
 \item{...}{additional params to pass}
 
-\item{poly_buf_factor}{(optional) \code{numeric}. Fractional buffer beyond
-\code{x@params$max_poly_radius} (auto-computed at write time) applied around
-each point tile extent when fetching points. Default \code{0.15}. Ignored when
-\code{pad_y} is supplied directly.}
+\item{poly_buf_factor}{(optional) \code{numeric}. For stores written before
+\code{max_half_extent} was recorded: fractional buffer beyond their
+\code{max_poly_radius} (an equal-area radius, not a bound for elongated
+polygons). Default \code{0.15}. Ignored when \code{pad_y} is supplied directly.}
 
 \item{tile_idx}{(optional) \code{integerlike}. When \code{y} is a
 \code{parquetGeomTileStore}, restrict processing to these tile indices only.

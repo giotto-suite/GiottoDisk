@@ -194,20 +194,23 @@ setMethod("rowSample", signature("parquetBase"), function(x, size, ...) {
 #' @export
 #' @seealso [window()]
 setMethod("crop", signature("parquetGeomBase", "ANY"), function(x, y, ...) {
-    r <- .pgeom_resolve_extent(x, y)
-    x <- r$x; y <- r$e; e <- r$base_e
-    if (length(x@crop) > 0L)   e <- terra::intersect(e, ext(x@crop))
-    if (length(x@window) > 0L) e <- terra::intersect(e, ext(x@window))
-    e <- terra::intersect(e, ext(y))
-    if (is.null(e)) stop("[crop] no geometries within requested extent\n", call. = FALSE)
-    x@crop <- .ext_to_num_vec(e)
-    x
+    .centroid_cull(x, y)
 })
 
-# * crop (tile store) ####
-
-setMethod("crop", signature("parquetGeomTileStore", "ANY"), function(x, y, ...) {
-    x <- callNextMethod()  # parquetGeomBase: resolves transforms, composes @crop
+# The centroid cull: keep rows whose centroid falls in extent `y` (in the
+# store's output frame), composed with @crop / @window, and on a tile store
+# skip tiles outside it. `crop()` is this today; operations that narrow
+# candidates for themselves (spatRelate()'s pre-cull) call it directly, so
+# their superset guarantee does not ride on what `crop()` means (adr/0021).
+.centroid_cull <- function(x, y) {
+    r <- .pgeom_resolve_extent(x, y)
+    x <- r$x; e <- r$base_e
+    if (length(x@crop) > 0L)   e <- terra::intersect(e, ext(x@crop))
+    if (length(x@window) > 0L) e <- terra::intersect(e, ext(x@window))
+    e <- terra::intersect(e, ext(r$e))
+    if (is.null(e)) stop("[crop] no geometries within requested extent\n", call. = FALSE)
+    x@crop <- .ext_to_num_vec(e)
+    if (!inherits(x, "parquetGeomTileStore")) return(x)
     # When a transform is pending, back-project the original query polygon through
     # the inverse affine and use the exact parallelogram for tile intersection.
     # This avoids the AABB over-inclusiveness that would pull in corner tiles outside
@@ -222,7 +225,7 @@ setMethod("crop", signature("parquetGeomTileStore", "ANY"), function(x, y, ...) 
     tile_sel <- tilework::intersect(x@tiles, query_region)
     x@tile_filter <- as.integer(tile_sel$tile)
     x
-})
+}
 
 # * window ####
 
