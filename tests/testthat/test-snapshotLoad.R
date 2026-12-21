@@ -88,3 +88,33 @@ test_that("snapshots save and load with qs2", {
     expect_setequal(.gdsrc_snapshot_names(snaps),
                     c("snap_qs2", "snap_default"))
 })
+
+
+# Snapshots from older GiottoClass ####
+
+test_that("spatial locations saved as sdimx / sdimy load renamed", {
+    rlang::local_options(giotto.use_conda = FALSE, giotto.verbose = FALSE)
+    proj <- tempfile("snap_old_sl_")
+    on.exit(unlink(proj, recursive = TRUE), add = TRUE)
+    n <- 5L
+    locs <- data.table::data.table(cell_ID = paste0("c", seq_len(n)),
+        x_index = as.numeric(seq_len(n)), y_index = as.numeric(rev(seq_len(n))))
+    m <- matrix(1, 2L, n, dimnames = list(c("g1", "g2"), locs$cell_ID))
+    g <- GiottoClass::createGiottoObject(expression = m, spatial_locs = locs,
+        backend = proj)
+    g <- GiottoClass::saveGiotto(g, name = "old")
+
+    # rewrite the snapshot as GiottoClass < 0.9.1 left it
+    f <- .snap_file(proj, "old")
+    old <- readRDS(f)
+    data.table::setnames(old@spatial_locs$cell$raw@coordinates,
+        c("x_index", "y_index"), c("sdimx", "sdimy"))
+    old@versions$gclass <- package_version("0.9.0")
+    saveRDS(old, f)
+
+    g2 <- GiottoClass::loadGiotto(proj, name = "old")
+    sl <- GiottoClass::getSpatialLocations(g2, output = "data.table")
+    expect_setequal(names(sl), c("cell_ID", "x_index", "y_index"))
+    expect_equal(sl[match(locs$cell_ID, cell_ID), .(x_index, y_index)],
+        locs[, .(x_index, y_index)], ignore_attr = TRUE)
+})

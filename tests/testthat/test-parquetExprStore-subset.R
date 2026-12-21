@@ -185,8 +185,8 @@ test_that("filterGiotto applies on parquet backend (Step 2.3-bis end-to-end)", {
     mat <- .rand_counts(n_genes = 30L, n_cells = 80L, density = 0.4, seed = 99)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
     locs <- data.frame(cell_ID = colnames(mat),
-                        sdimx = runif(ncol(mat)),
-                        sdimy = runif(ncol(mat)))
+                        x_index = runif(ncol(mat)),
+                        y_index = runif(ncol(mat)))
     g <- Giotto::createGiottoObject(expression = mat, spatial_locs = locs,
                                      verbose = FALSE)
     eo <- new("exprObj", name = "raw", exprMat = pe,

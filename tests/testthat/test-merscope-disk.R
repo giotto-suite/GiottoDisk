@@ -63,7 +63,7 @@ test_that("disk object matches the in-memory reader (csv and parquet tx)", {
         data.table::setorder(sd, cell_ID)
         data.table::setorder(sm, cell_ID)
         expect_identical(sd$cell_ID, sm$cell_ID)
-        expect_equal(sd$sdimy, sm$sdimy)
+        expect_equal(sd$y_index, sm$y_index)
     }
 })
 
@@ -115,8 +115,8 @@ test_that("HDF5 boundaries are read on disk", {
     data.table::setorder(sd, cell_ID)
     data.table::setorder(sp, cell_ID)
     # same squares as the parquet boundaries, so the same centroids
-    expect_equal(sd$sdimx, sp$sdimx)
-    expect_equal(sd$sdimy, sp$sdimy)
+    expect_equal(sd$x_index, sp$x_index)
+    expect_equal(sd$y_index, sp$y_index)
 })
 
 test_that("load_image() works without an explicit transform_path", {

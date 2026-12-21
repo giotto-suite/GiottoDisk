@@ -17,7 +17,7 @@
         dimnames = list(paste0("g", seq_len(G)), paste0("c", seq_len(N))))
     locs <- data.table::data.table(
         cell_ID = colnames(m),
-        sdimx = runif(N, 0, 10), sdimy = runif(N, 0, 10)
+        x_index = runif(N, 0, 10), y_index = runif(N, 0, 10)
     )
     dir <- file.path(withr::local_tempdir(.local_envir = envir), "proj")
     list(
@@ -229,7 +229,7 @@ test_that("streaming rank enrichment is close to the in-memory method", {
     dir <- file.path(withr::local_tempdir(), "proj")
     backed <- GiottoClass::createGiottoObject(expression = m,
         spatial_locs = data.table::data.table(cell_ID = colnames(m),
-            sdimx = runif(N), sdimy = runif(N)),
+            x_index = runif(N), y_index = runif(N)),
         backend = dir)
     pe <- GiottoClass::getExpression(backed, values = "raw",
                                      output = "exprObj")[]

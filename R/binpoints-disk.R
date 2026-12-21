@@ -15,9 +15,9 @@ NULL
 }
 
 # A store-backed giottoBinPoints from a bins' expression store and their
-# positions. `xy` has `sdimx`, `sdimy` and either `cell_ID` or `row_id` (the
-# bin's on-disk row in `expr`); bins without counts, or not in `expr`, are
-# left out. `bins` reuses the points store of another feature type of the
+# positions. `xy` has `x_index`, `y_index` and either `cell_ID` or `row_id`
+# (the bin's on-disk row in `expr`); bins without counts, or not in `expr`,
+# are left out. `bins` reuses the points store of another feature type of the
 # same matrix instead of writing one.
 .binpoints_disk <- function(expr, xy, gsource, feat_type = "rna",
                             bins = NULL, verbose = NULL,
@@ -44,7 +44,7 @@ NULL
 # One point per bin with counts, keyed by the bin's on-disk row in `expr`
 .binpoints_store <- function(expr, xy, gsource, verbose = NULL) {
     if (inherits(xy, "spatLocsObj")) xy <- xy[]
-    checkmate::assert_names(names(xy), must.include = c("sdimx", "sdimy"))
+    checkmate::assert_names(names(xy), must.include = c("x_index", "y_index"))
 
     if ("row_id" %in% names(xy)) {
         row_id <- as.integer(xy$row_id)
@@ -74,8 +74,8 @@ NULL
     on.exit(unlink(f), add = TRUE)
     arrow::write_parquet(arrow::arrow_table(
         feat_ID = row_id,
-        x = xy$sdimx[keep],
-        y = xy$sdimy[keep]
+        x = xy$x_index[keep],
+        y = xy$y_index[keep]
     ), f)
     rm(keep, row_id)
     # a package-level read_fun: a closure here would carry `xy` to the tile
@@ -172,7 +172,7 @@ setMethod("sourceWrite", signature("gDirSource", "giottoBinPoints"),
         xy <- terra::crds(data@spatial)
         .binpoints_disk(pe,
             xy = data.frame(cell_ID = data@bid[data@pmap],
-                            sdimx = xy[, 1L], sdimy = xy[, 2L]),
+                            x_index = xy[, 1L], y_index = xy[, 2L]),
             gsource = src,
             feat_type = data@feat_type,
             bin_width = data@bin_width,

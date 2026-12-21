@@ -44,14 +44,15 @@ test_that("disk bin points sum the bins inside each polygon", {
     expect_equal(nrow(bp), sum(Matrix::colSums(fx$m2[, sl$cell_ID]) > 0))
 
     # two overlapping rectangles and one apart; edges on even coordinates
-    r <- lapply(sl[, c("sdimx", "sdimy")], function(v) floor(range(v)))
+    r <- lapply(sl[, c("x_index", "y_index")], function(v) floor(range(v)))
     mid <- function(v, f) 2 * round((v[1] + f * diff(v)) / 2)
     rects <- data.frame(
         poly_ID = c("a", "b", "c"),
-        xmin = c(mid(r$sdimx, 0), mid(r$sdimx, 0.3), mid(r$sdimx, 0.7)),
-        xmax = c(mid(r$sdimx, 0.5), mid(r$sdimx, 0.6), mid(r$sdimx, 1) + 2),
-        ymin = c(mid(r$sdimy, 0), mid(r$sdimy, 0.2), mid(r$sdimy, 0)),
-        ymax = c(mid(r$sdimy, 0.6), mid(r$sdimy, 0.8), mid(r$sdimy, 0.4))
+        xmin = c(mid(r$x_index, 0), mid(r$x_index, 0.3), mid(r$x_index, 0.7)),
+        xmax = c(mid(r$x_index, 0.5), mid(r$x_index, 0.6),
+                 mid(r$x_index, 1) + 2),
+        ymin = c(mid(r$y_index, 0), mid(r$y_index, 0.2), mid(r$y_index, 0)),
+        ymax = c(mid(r$y_index, 0.6), mid(r$y_index, 0.8), mid(r$y_index, 0.4))
     )
     g <- .q(GiottoClass::setPolygonInfo(g,
         GiottoClass::createGiottoPolygon(.bp_rects(rects), name = "cell")))
@@ -71,8 +72,8 @@ test_that("disk bin points sum the bins inside each polygon", {
 
     m2 <- fx$m2[pe@feat_ids, ]
     inside <- function(k) {
-        sl$cell_ID[sl$sdimx > rects$xmin[k] & sl$sdimx < rects$xmax[k] &
-                   sl$sdimy > rects$ymin[k] & sl$sdimy < rects$ymax[k]]
+        sl$cell_ID[sl$x_index > rects$xmin[k] & sl$x_index < rects$xmax[k] &
+                   sl$y_index > rects$ymin[k] & sl$y_index < rects$ymax[k]]
     }
     exp <- vapply(seq_len(nrow(rects)), function(k) {
         Matrix::rowSums(m2[, inside(k), drop = FALSE])
@@ -110,19 +111,19 @@ test_that("a crop view and feature selection narrow disk bin points", {
                                                 verbose = FALSE))
     sl <- GiottoClass::getSpatialLocations(g, spat_unit = "bin002",
                                            output = "data.table")
-    r <- lapply(sl[, c("sdimx", "sdimy")], range)
-    e <- terra::ext(r$sdimx[1] - 0.5, mean(r$sdimx), r$sdimy[1] - 0.5,
-                    mean(r$sdimy))
+    r <- lapply(sl[, c("x_index", "y_index")], range)
+    e <- terra::ext(r$x_index[1] - 0.5, mean(r$x_index), r$y_index[1] - 0.5,
+                    mean(r$y_index))
     feats <- rownames(fx$m2)[1:2]
     g <- GiottoClass::crop(g, e, geom = "poly", view = "roi")
     got <- GiottoClass::combineFeatureData(g, feat_type = "rna",
         spat_unit = NULL, sel_feats = list(rna = feats), view = "roi")[[1]]
 
-    inside <- sl[sdimx >= e$xmin & sdimx <= e$xmax &
-                 sdimy >= e$ymin & sdimy <= e$ymax]
+    inside <- sl[x_index >= e$xmin & x_index <= e$xmax &
+                 y_index >= e$ymin & y_index <= e$ymax]
     m <- Matrix::summary(fx$m2[feats, inside$cell_ID, drop = FALSE])
     exp <- data.table::data.table(feat_ID = feats[m$i], count = m$x,
-        x = inside$sdimx[m$j], y = inside$sdimy[m$j])
+        x = inside$x_index[m$j], y = inside$y_index[m$j])
     key <- function(d) {
         d <- d[, list(feat_ID, count = as.numeric(count), x, y)]
         data.table::setorder(d, feat_ID, x, y)[]
@@ -166,14 +167,15 @@ test_that("area bins on disk match memory in every engine, ties included", {
                                      output = "exprObj")[]
     sl <- GiottoClass::getSpatialLocations(g, spat_unit = "bin002",
                                            output = "data.table")
-    ux <- sort(unique(sl$sdimx))
+    ux <- sort(unique(sl$x_index))
     w <- stats::median(diff(ux))   # the grid's bin width
     bp <- .q(.binpoints_disk(pe, sl, gDirSource(path = proj),
         bin_width = w, bin_overlap = "area"))
     expect_identical(bp@bin_overlap, "area")
     mem <- GiottoClass::createGiottoBinPoints(
         GiottoClass::createExprObj(fx$m2[pe@feat_ids, sl$cell_ID]),
-        GiottoClass::createSpatLocsObj(sl[, c("sdimx", "sdimy", "cell_ID")]),
+        GiottoClass::createSpatLocsObj(
+            sl[, c("x_index", "y_index", "cell_ID")]),
         bin_width = w, bin_overlap = "area")
     plain <- function(d) {
         d <- data.table::setorder(d[, c("bin_ID", "feat_ID", "count")],
@@ -186,7 +188,7 @@ test_that("area bins on disk match memory in every engine, ties included", {
     # "b" before "a"; their shared edge runs through a column of bin centres,
     # whose squares split in equal halves: ties go to "a"
     e <- ux[ceiling(length(ux) / 2)]
-    yr <- range(sl$sdimy)
+    yr <- range(sl$y_index)
     rects <- data.frame(poly_ID = c("b", "a"),
         xmin = c(e, min(ux) + 0.3 * w), xmax = c(max(ux) - 0.3 * w, e),
         ymin = yr[1] + 0.3 * w, ymax = yr[2] - 0.7 * w)
@@ -194,7 +196,7 @@ test_that("area bins on disk match memory in every engine, ties included", {
     want <- GiottoClass::binOverlaps(GiottoClass::calculateOverlap(gp, mem),
         mem)
     expect_false(anyDuplicated(want$bin_ID) > 0L)
-    on_edge <- sl$cell_ID[sl$sdimx == e]
+    on_edge <- sl$cell_ID[sl$x_index == e]
     tied <- want[bin_ID %in% on_edge, poly_ID]
     expect_gt(length(tied), 0L)
     expect_true(all(tied == "a"))

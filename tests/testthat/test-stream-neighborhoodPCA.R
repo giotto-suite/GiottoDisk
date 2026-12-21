@@ -10,7 +10,8 @@
     m <- t(matrix(rpois(N * G, lam), N))
     m[G - 5L, ] <- 0                                  # a feature without values
     dimnames(m) <- list(paste0("g", seq_len(G)), paste0("c", seq_len(N)))
-    locs <- data.table::data.table(cell_ID = colnames(m), sdimx = x, sdimy = y)
+    locs <- data.table::data.table(cell_ID = colnames(m),
+        x_index = x, y_index = y)
     dir <- file.path(withr::local_tempdir(.local_envir = envir), "proj")
     g <- GiottoClass::createGiottoObject(expression = m, spatial_locs = locs,
         backend = dir)
@@ -20,7 +21,7 @@
         output = "exprObj")[]
     mem <- as.matrix(storeRead(store, output = "dgcmatrix", max_rows = Inf,
         max_cols = Inf))
-    xy <- as.matrix(locs[, .(sdimx, sdimy)])
+    xy <- as.matrix(locs[, .(x_index, y_index)])
     rownames(xy) <- locs$cell_ID
     list(store = store, mem = mem[, colnames(m)], locs = xy)
 }
@@ -86,7 +87,7 @@ test_that("runNeighborhoodPCA on a backed object equals the in-memory one", {
     m <- matrix(rpois(20L * N, 3), 20L, dimnames = list(paste0("g", 1:20),
         paste0("c", seq_len(N))))
     locs <- data.table::data.table(cell_ID = colnames(m),
-        sdimx = runif(N, 0, 10), sdimy = runif(N, 0, 10))
+        x_index = runif(N, 0, 10), y_index = runif(N, 0, 10))
     mk <- function(...) {
         g <- GiottoClass::createGiottoObject(expression = m,
             spatial_locs = locs, ...)

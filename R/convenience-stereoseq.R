@@ -490,8 +490,9 @@ importStereoSeqDisk <- function(
     # `pos` is a bin's row in the store, so no bin IDs are needed
     xy <- attr(pe, "bin_coords")
     attr(pe, "bin_coords") <- NULL
-    xy <- data.table::data.table(row_id = xy$pos, sdimx = as.integer(xy$x),
-        sdimy = if (isTRUE(negative_y)) -as.integer(xy$y) else as.integer(xy$y))
+    y <- as.integer(xy$y)
+    xy <- data.table::data.table(row_id = xy$pos, x_index = as.integer(xy$x),
+        y_index = if (isTRUE(negative_y)) -y else y)
     # a DNB covers [x, x + 1) along both axes of the GEF; with negative_y the
     # unit below its point. The cellbin GEF counts every DNB a cell covers
     .binpoints_disk(pe, xy, gsource, feat_type = "rna", verbose = verbose,
@@ -589,8 +590,8 @@ importStereoSeqDisk <- function(
     xy <- lapply(seq_along(bin_sizes), function(i) {
         sl <- GiottoClass::getSpatialLocations(gobject, spat_unit = bin_sizes[[i]],
             name = "raw", output = "data.table")
-        y <- if (isTRUE(negative_y)) -sl$sdimy else sl$sdimy
-        list(id = sl$cell_ID, x = round(sl$sdimx - n[[i]] / 2),
+        y <- if (isTRUE(negative_y)) -sl$y_index else sl$y_index
+        list(id = sl$cell_ID, x = round(sl$x_index - n[[i]] / 2),
             y = round(y - n[[i]] / 2))
     })
     for (i in seq_along(bin_sizes)) {

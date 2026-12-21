@@ -49,7 +49,7 @@ test_that("a combined network survives snapshot save, load and prune", {
     on.exit(unlink(d, recursive = TRUE), add = TRUE)
     n <- 40L
     locs <- data.table::data.table(cell_ID = paste0("c", seq_len(n)),
-        sdimx = seq_len(n), sdimy = rev(seq_len(n)))
+        x_index = seq_len(n), y_index = rev(seq_len(n)))
     m <- matrix(1, 2L, n, dimnames = list(c("g1", "g2"), locs$cell_ID))
     g <- GiottoClass::createGiottoObject(expression = m, spatial_locs = locs,
         backend = d)

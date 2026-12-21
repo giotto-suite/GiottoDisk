@@ -992,14 +992,14 @@ To load a single plane, pass e.g. poly_z_indices = %s",
                                verbose = NULL) {
     GiottoUtils::vmsg("[merscope_spatlocs] loading cell centers", .v = verbose)
     if (is.null(cells)) cells <- .merscope_read_cells(path, FOVs = FOVs)
-    sdimy <- NULL # NSE var
+    y_index <- NULL # NSE var
     sl <- data.table::data.table(
-        sdimx = cells[["center_x"]],
-        sdimy = cells[["center_y"]],
+        x_index = cells[["center_x"]],
+        y_index = cells[["center_y"]],
         cell_ID = cells[["cell_ID"]]
     )
     if (isTRUE(flip_vertical)) {
-        sl[, sdimy := -sdimy]
+        sl[, y_index := -y_index]
     }
     GiottoClass::createSpatLocsObj(
         coordinates = sl,

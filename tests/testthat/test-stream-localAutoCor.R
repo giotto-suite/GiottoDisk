@@ -12,7 +12,8 @@
     m <- t(matrix(rpois(N * G, lam), N))
     m[1, ] <- 0          # a feature without variation
     dimnames(m) <- list(paste0("g", seq_len(G)), paste0("c", seq_len(N)))
-    locs <- data.table::data.table(cell_ID = colnames(m), sdimx = x, sdimy = y)
+    locs <- data.table::data.table(cell_ID = colnames(m),
+        x_index = x, y_index = y)
     dir <- file.path(withr::local_tempdir(.local_envir = envir), "proj")
     g <- GiottoClass::createGiottoObject(expression = m, spatial_locs = locs,
         backend = dir)
