@@ -59,7 +59,8 @@
     spec <- data@params$points_spec
     if (is.null(spec) || !isTRUE(contiguous) || isTRUE(dry_run) ||
         length(write_param) > 0L || !.gd_ingest_codec_ok() ||
-        !.gd_ingest(paste0("points_", spec$format %||% "parquet"))) {
+        !.gd_ingest(paste0("points_", spec$format %||% "parquet")) ||
+        !.gd_ingest("points_row_index_write_order")) {
         return(NULL)
     }
     threads <- .gd_ingest_threads()
@@ -104,7 +105,8 @@
     qv_threshold, flip, window_rows, buffer_rows, compression, dropcols,
     transcript_ids = TRUE, verbose = NULL) {
     if (length(dropcols) > 0L || !.gd_ingest_codec_ok(compression) ||
-        !.gd_ingest("points_atera_zarr")) {
+        !.gd_ingest("points_atera_zarr") ||
+        !.gd_ingest("points_row_index_write_order")) {
         return(NULL)
     }
     # leaving out `geom` or `transcript_id` needs a build that can
