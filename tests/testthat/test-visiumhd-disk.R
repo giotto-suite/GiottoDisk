@@ -130,8 +130,8 @@ for (src in names(.vhd_sources)) local({
                                                output = "data.table")
         sm <- GiottoClass::getSpatialLocations(gm, spat_unit = "cell",
                                                output = "data.table")
-        expect_equal(sd[match(sm$cell_ID, cell_ID), .(sdimx, sdimy)],
-                     sm[, .(sdimx, sdimy)], ignore_attr = TRUE)
+        expect_equal(sd[match(sm$cell_ID, cell_ID), .(x_index, y_index)],
+                     sm[, .(x_index, y_index)], ignore_attr = TRUE)
     })
 
     test_that(paste0(tag, "2 um bin points aggregate into the disk cells as ",

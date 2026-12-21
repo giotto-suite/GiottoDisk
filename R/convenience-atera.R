@@ -457,9 +457,9 @@ setMethod(
         arrow::read_parquet(path, col_select = dplyr::all_of(cols))
     )
     sl[, cell_id := as.character(cell_id)]
-    data.table::setnames(sl, cols, c("cell_ID", "sdimx", "sdimy"))
-    sdimy <- NULL # NSE var
-    if (isTRUE(flip_vertical)) sl[, sdimy := -sdimy]
+    data.table::setnames(sl, cols, c("cell_ID", "x_index", "y_index"))
+    y_index <- NULL # NSE var
+    if (isTRUE(flip_vertical)) sl[, y_index := -y_index]
     GiottoClass::createSpatLocsObj(
         coordinates = sl,
         name = "raw",

@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.22
+
+## changes
+- Spatial locations built by the disk readers have columns `x_index` / `y_index` instead of `sdimx` / `sdimy`, following GiottoClass 0.9.1 (now required). Projects saved earlier load with their spatial locations renamed.
+
 # GiottoDisk 0.0.0.21
 
 ## bug fixes

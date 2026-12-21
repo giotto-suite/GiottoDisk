@@ -8,7 +8,7 @@
 #
 # Fixture: GiottoData::loadGiottoMini("visium") provides a gobject whose
 # cell_metadata has `leiden_clus` (in_tissue, nr_feats, perc_feats,
-# total_expr, custom_leiden) and whose spatial_locs has sdimx/sdimy
+# total_expr, custom_leiden) and whose spatial_locs has x_index/y_index
 # keyed by cell_ID. Loaded once per file via setup chunk.
 
 skip_if_no_mini <- function() {
@@ -76,8 +76,8 @@ skip_if_no_mini <- function() {
 .ns_ids <- function(sl_list, box) {
     unique(unlist(lapply(names(sl_list), function(nm) {
         sd <- sl_list[[nm]]@coordinates
-        ids <- sd$cell_ID[sd$sdimx >= box[1] & sd$sdimx <= box[2] &
-                          sd$sdimy >= box[3] & sd$sdimy <= box[4]]
+        ids <- sd$cell_ID[sd$x_index >= box[1] & sd$x_index <= box[2] &
+                          sd$y_index >= box[3] & sd$y_index <= box[4]]
         # read through the multi, so already `sample::cell_ID`
         ids
     })))
@@ -230,13 +230,13 @@ test_that("resolveKeep: filters and crops intersect, in step order", {
     g  <- .mini_g()
     sl <- GiottoClass::getSpatialLocations(g, output = "data.table")
     cmeta <- GiottoClass::getCellMetadata(g, output = "data.table")
-    xr <- range(sl$sdimx); yr <- range(sl$sdimy)
+    xr <- range(sl$x_index); yr <- range(sl$y_index)
     box <- c(mean(xr) - 500, mean(xr) + 500, mean(yr) - 500, mean(yr) + 500)
 
     v <- .mk_view(.vfilter(leiden_clus == 1), .vfilter(in_tissue == 1),
         .vcrop(box))
-    in_box <- sl$cell_ID[sl$sdimx >= box[1] & sl$sdimx <= box[2] &
-                         sl$sdimy >= box[3] & sl$sdimy <= box[4]]
+    in_box <- sl$cell_ID[sl$x_index >= box[1] & sl$x_index <= box[2] &
+                         sl$y_index >= box[3] & sl$y_index <= box[4]]
     in_clus <- cmeta$cell_ID[cmeta$leiden_clus == 1 & cmeta$in_tissue == 1]
     expect_setequal(.keep_ids(g, v), intersect(in_box, in_clus))
 })
@@ -246,9 +246,9 @@ test_that("resolveKeep: a filter nothing covers is an error", {
     expect_error(GiottoClass::resolveKeep(parquetCoordinator(), .mini_g(),
         .mk_view(.vfilter(does_not_exist == 1))),
         "no subobject covers predicate cols")
-    # leiden_clus is on cellMeta, sdimx on spatLocs -- different owners
+    # leiden_clus is on cellMeta, x_index on spatLocs -- different owners
     expect_error(GiottoClass::resolveKeep(parquetCoordinator(), .mini_g(),
-        .mk_view(.vfilter(leiden_clus == 1 & sdimx > 0))),
+        .mk_view(.vfilter(leiden_clus == 1 & x_index > 0))),
         "no subobject covers")
 })
 
@@ -327,15 +327,15 @@ test_that("resolve: a crop reduces to an id_filter on a non-geom target", {
     skip_if_no_mini()
     g  <- .mini_g()
     sl <- GiottoClass::getSpatialLocations(g, output = "data.table")
-    xr <- range(sl$sdimx); yr <- range(sl$sdimy)
+    xr <- range(sl$x_index); yr <- range(sl$y_index)
     box <- c(mean(xr) - 200, mean(xr) + 200, mean(yr) - 200, mean(yr) + 200)
     ps <- parquetStore() |> storeWrite(
         data.table::data.table(cell_ID = sl$cell_ID, v = 1L))
     out <- .queue_keep(ps, GiottoClass::resolveKeep(parquetCoordinator(), g,
         .mk_view(.vcrop(box))))
     expect_identical(.op_types(out), "id_filter")
-    expected <- sl$cell_ID[sl$sdimx >= box[1] & sl$sdimx <= box[2] &
-                           sl$sdimy >= box[3] & sl$sdimy <= box[4]]
+    expected <- sl$cell_ID[sl$x_index >= box[1] & sl$x_index <= box[2] &
+                           sl$y_index >= box[3] & sl$y_index <= box[4]]
     expect_setequal(storeRead(out, output = "tibble")$cell_ID, expected)
 })
 
@@ -512,8 +512,8 @@ test_that("GiottoClass::resolveRecipe(spatLocsObj): space transforms apply to in
         copy_obj = TRUE)
     sp <- .mk_space(.stransform("spatShift", dx = 100, dy = 100))
     out <- GiottoClass::resolveRecipe(sl, parquetCoordinator(), space = sp)
-    expect_equal(out@coordinates$sdimx, sl@coordinates$sdimx + 100)
-    expect_equal(out@coordinates$sdimy, sl@coordinates$sdimy + 100)
+    expect_equal(out@coordinates$x_index, sl@coordinates$x_index + 100)
+    expect_equal(out@coordinates$y_index, sl@coordinates$y_index + 100)
 })
 
 test_that(".apply_space_to_subobj: NULL space is a no-op", {
@@ -712,8 +712,8 @@ test_that("multi: a crop unions cell_IDs across per-sample spatLocs", {
     sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj",
         per_sample = TRUE)
     sd1 <- sl_list[[1L]]@coordinates
-    box <- c(min(sd1$sdimx) + 1000, min(sd1$sdimx) + 3000,
-        min(sd1$sdimy) + 1000, min(sd1$sdimy) + 3000)
+    box <- c(min(sd1$x_index) + 1000, min(sd1$x_index) + 3000,
+        min(sd1$y_index) + 1000, min(sd1$y_index) + 3000)
     got <- .keep_ids(mg, .mk_view(.vcrop(box)))
     expect_setequal(got, .ns_ids(sl_list, box))
     # in the multi's own vocabulary: one prefix, not two
@@ -726,8 +726,8 @@ test_that("multi: a filter and a crop intersect", {
     sl_list <- GiottoClass::getSpatialLocations(mg, output = "spatLocsObj",
         per_sample = TRUE)
     sd1 <- sl_list[[1L]]@coordinates
-    box <- c(min(sd1$sdimx), min(sd1$sdimx) + 4000,
-        min(sd1$sdimy), min(sd1$sdimy) + 4000)
+    box <- c(min(sd1$x_index), min(sd1$x_index) + 4000,
+        min(sd1$y_index), min(sd1$y_index) + 4000)
     cm <- GiottoClass::getCellMetadata(mg, output = "data.table")
     clus1 <- unique(cm$cell_ID[cm$leiden_clus == 1])
     v <- .mk_view(.vfilter(leiden_clus == 1), .vcrop(box))

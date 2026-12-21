@@ -10,7 +10,8 @@
     lam <- cbind(matrix(1.5, N, G - 4), x, y, 5 * (x < 4), 5 * (y < 3))
     m <- t(matrix(rpois(N * G, lam), N))
     dimnames(m) <- list(paste0("g", seq_len(G)), paste0("c", seq_len(N)))
-    locs <- data.table::data.table(cell_ID = colnames(m), sdimx = x, sdimy = y)
+    locs <- data.table::data.table(cell_ID = colnames(m),
+        x_index = x, y_index = y)
     dir <- file.path(withr::local_tempdir(.local_envir = envir), "proj")
     mk <- function(...) {
         g <- GiottoClass::createGiottoObject(expression = m,

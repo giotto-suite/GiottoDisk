@@ -31,7 +31,7 @@
 
     locs <- data.table::data.table(
         cell_ID = colnames(m),
-        sdimx = stats::runif(N, 0, 10), sdimy = stats::runif(N, 0, 10)
+        x_index = stats::runif(N, 0, 10), y_index = stats::runif(N, 0, 10)
     )
     dir <- file.path(withr::local_tempdir(.local_envir = envir), "proj")
     make <- function(...) {

@@ -418,15 +418,15 @@ test_that("createGiottoStereoSeqObjectBin(backend =) builds a disk-backed object
     appearance <- unique(fx$records$cell_col)
     expected <- data.frame(
         cell_ID   = paste0("bin_", seq_along(appearance)),
-        sdimx     = coords$x[appearance] + 50,
-        sdimy     = -(coords$y[appearance] + 50),
+        x_index     = coords$x[appearance] + 50,
+        y_index     = -(coords$y[appearance] + 50),
         array_row = as.integer(coords$y[appearance] %/% 100),
         array_col = as.integer(coords$x[appearance] %/% 100)
     )
     got <- as.data.frame(sl)[order(as.data.frame(sl)$cell_ID), ]
     expected <- expected[order(expected$cell_ID), ]
-    expect_equal(got$sdimx, expected$sdimx)
-    expect_equal(got$sdimy, expected$sdimy)   # negative_y default applied
+    expect_equal(got$x_index, expected$x_index)
+    expect_equal(got$y_index, expected$y_index)   # negative_y default applied
     # their grid position as cell metadata
     cm <- GiottoClass::pDataDT(g, spat_unit = "bin100")
     cm <- cm[match(expected$cell_ID, cm$cell_ID)]
@@ -569,8 +569,8 @@ test_that("binGefInput sums duplicate gene names split across chunks", {
     p_xy <- slp[match(cm[[parent]], cell_ID)]
     # spatlocs are bin centers: a child bin's center lies in its parent bin
     h <- n_parent / 2
-    expect_true(all(abs(c_xy$sdimx - p_xy$sdimx) < h))
-    expect_true(all(abs(c_xy$sdimy - p_xy$sdimy) < h))
+    expect_true(all(abs(c_xy$x_index - p_xy$x_index) < h))
+    expect_true(all(abs(c_xy$y_index - p_xy$y_index) < h))
 }
 
 test_that("several bin sizes load into one object with parent bins", {

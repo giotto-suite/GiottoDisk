@@ -13,8 +13,8 @@
     )
     coords <- data.table::data.table(
         cell_ID = colnames(mat),
-        sdimx = rep(c(0.5, 1.5, 2.5), 2L),
-        sdimy = rep(c(0.5, 1.5), each = 3L)
+        x_index = rep(c(0.5, 1.5, 2.5), 2L),
+        y_index = rep(c(0.5, 1.5), each = 3L)
     )
     list(mat = mat, coords = coords)
 }

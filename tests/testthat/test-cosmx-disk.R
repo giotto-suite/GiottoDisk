@@ -23,7 +23,7 @@ test_that("polygon CSV with coordinates written as 1e+05 is read", {
 
     sl <- GiottoClass::getSpatialLocations(g, output = "data.table")
     # c_1_2_1 is centered at (5100, 99990); its top edge is the 1e+05 vertex
-    expect_equal(sl[cell_ID == "c_1_2_1", c(sdimx, sdimy)], c(5100, 99990))
+    expect_equal(sl[cell_ID == "c_1_2_1", c(x_index, y_index)], c(5100, 99990))
 })
 
 test_that("polygons of cells with no expression are dropped, with a warning", {
@@ -162,9 +162,9 @@ test_that("micron = TRUE scales polygons, cell centers and transcripts", {
     sp <- GiottoClass::getSpatialLocations(gp, output = "data.table")
     su <- GiottoClass::getSpatialLocations(gu, output = "data.table")
     expect_identical(su$cell_ID, sp$cell_ID)
-    expect_equal(su[cell_ID == "c_1_2_1", c(sdimx, sdimy)],
+    expect_equal(su[cell_ID == "c_1_2_1", c(x_index, y_index)],
                  0.12028 * c(5100, 99990))
-    expect_equal(su$sdimy, 0.12028 * sp$sdimy)
+    expect_equal(su$y_index, 0.12028 * sp$y_index)
 
     pp <- GiottoClass::getPolygonInfo(gp, polygon_name = "cell",
                                       return_giottoPolygon = FALSE)

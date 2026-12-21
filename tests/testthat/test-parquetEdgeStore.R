@@ -420,7 +420,7 @@ test_that("sourceWrite(gDirSource, data.table, store_type='parquetEdgeStore')", 
     mat <- matrix(rpois(n_cells * 50, 2), nrow = 50, ncol = n_cells,
                   dimnames = list(paste0("g_", seq_len(50)), cells))
     sl_dt <- data.table::data.table(
-        cell_ID = cells, sdimx = runif(n_cells), sdimy = runif(n_cells)
+        cell_ID = cells, x_index = runif(n_cells), y_index = runif(n_cells)
     )
     sl <- GiottoClass::createSpatLocsObj(
         coordinates = sl_dt, spat_unit = "cell", provenance = "cell"

@@ -78,8 +78,8 @@ test_that("streaming covLoessParam matches in-memory selection on a tiny matrix"
 
     # In-memory baseline
     locs <- data.frame(cell_ID = colnames(mat),
-                        sdimx = runif(ncol(mat)),
-                        sdimy = runif(ncol(mat)))
+                        x_index = runif(ncol(mat)),
+                        y_index = runif(ncol(mat)))
     g_mem <- Giotto::createGiottoObject(expression = mat, spatial_locs = locs,
                                          verbose = FALSE)
     g_mem <- suppressWarnings(Giotto::normalizeGiotto(g_mem,
