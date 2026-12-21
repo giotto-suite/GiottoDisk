@@ -342,15 +342,17 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         step$relation %in% c("intersects", "covered_by")
 }
 
-# A crop region as a filter on `sdimx` / `sdimy`: bounding-box ranges always
-# (what parquet statistics prune on), one half-plane per remaining side of a
-# convex polygon up to `giottodisk.crop_halfplane_max`, and otherwise the
-# region itself, tested exactly on the rows the filter keeps.
+# A crop region as a filter on `sdimx` / `sdimy`: bounding-box `ranges`
+# always (what parquet statistics prune on), `sides`, one half-plane per side
+# of a convex polygon up to `giottodisk.crop_halfplane_max`, and otherwise the
+# region itself, tested `exact`ly on the rows the ranges keep. `expr` is the
+# whole filter, for engines that plan it themselves.
 #' @keywords internal
 #' @noRd
 .crop_region_filter <- function(region) {
     if (is.numeric(region)) {
-        return(list(expr = .range_expr(region), exact = NULL))
+        r <- .range_expr(region)
+        return(list(expr = r, ranges = r, sides = NULL, exact = NULL))
     }
     v <- terra::vect(region)
     bb <- as.vector(terra::ext(v))[1:4]
@@ -358,11 +360,13 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     corners <- unique(g[, c("x", "y"), drop = FALSE])
     if (.is_convex_ring(g) &&
         nrow(corners) <= getOption("giottodisk.crop_halfplane_max", 64L)) {
-        expr <- call("&", .range_expr(bb),
-            .affine_halfplane_expr(corners, "sdimx", "sdimy"))
-        return(list(expr = expr, exact = NULL))
+        r <- .range_expr(bb)
+        sides <- .affine_halfplane_expr(corners, "sdimx", "sdimy")
+        return(list(expr = call("&", r, sides), ranges = r, sides = sides,
+            exact = NULL))
     }
-    list(expr = .range_expr(bb), exact = v)
+    r <- .range_expr(bb)
+    list(expr = r, ranges = r, sides = NULL, exact = v)
 }
 
 #' @keywords internal
@@ -421,26 +425,39 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 }
 
 # The cell_IDs of one location table (or store) that pass the filter, as
-# arrow.
+# arrow. A store is filtered inside its read and stays lazy; an in-memory
+# table is filtered where it is, so only the surviving IDs become arrow.
 #' @keywords internal
 #' @noRd
 .filter_locs <- function(co, f) {
-    q <- if (inherits(co, "dataStore")) {
-        storeRead(co, output = "query")
-    } else {
-        arrow::arrow_table(as.data.frame(co[, c("cell_ID", "sdimx",
-            "sdimy")]))
+    if (!inherits(co, "dataStore")) {
+        # ranges first: the sides then cost one pass over the box's rows only
+        keep <- eval(f$ranges, envir = co, enclos = baseenv())
+        cand <- co[rep_len(keep, nrow(co)), c("cell_ID", "sdimx", "sdimy"),
+            with = FALSE]
+        if (!is.null(f$sides)) {
+            cand <- cand[eval(f$sides, envir = cand, enclos = baseenv())]
+        }
+        if (is.null(f$exact)) return(.ids_arrow(cand$cell_ID))
+        return(.ids_arrow(.exact_hits(cand, f$exact)))
     }
-    q <- dplyr::filter(q, !!f$expr)
+    q <- dplyr::filter(storeRead(co, output = "query"), !!f$expr)
     if (is.null(f$exact)) {
         return(dplyr::select(q, "cell_ID"))
     }
     cand <- dplyr::collect(dplyr::select(q, "cell_ID", "sdimx", "sdimy"))
-    if (!nrow(cand)) return(.ids_arrow(character(0L)))
+    .ids_arrow(.exact_hits(cand, f$exact))
+}
+
+# The cell_IDs among candidate rows whose point intersects `region`.
+#' @keywords internal
+#' @noRd
+.exact_hits <- function(cand, region) {
+    if (!nrow(cand)) return(character(0L))
     pts <- terra::vect(as.matrix(cand[, c("sdimx", "sdimy")]),
         type = "points")
-    hit <- terra::relate(pts, f$exact, relation = "intersects", pairs = TRUE)
-    .ids_arrow(cand$cell_ID[sort(unique(hit[, 1L]))])
+    hit <- terra::relate(pts, region, relation = "intersects", pairs = TRUE)
+    cand$cell_ID[sort(unique(hit[, 1L]))]
 }
 
 #' @keywords internal
