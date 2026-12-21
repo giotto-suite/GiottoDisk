@@ -1,3 +1,11 @@
+# GiottoDisk 0.0.0.22
+
+## breaking changes
+- Points stores no longer write a WKB `geom` column, so their files are not GeoParquet; points are read from `x_index`/`y_index`, and older stores still read. `options(giottodisk.points_wkb = TRUE)` writes the column for outside tools, built from the coordinates on every write.
+
+## bug fixes
+- `spatRelate()` on `centroids()` of a polygon store tested the polygons instead of their centroids.
+
 # GiottoDisk 0.0.0.21
 
 ## bug fixes

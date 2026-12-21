@@ -82,8 +82,9 @@
             store@tiles@bounds[plans$tile_indices, , drop = FALSE],
             tile_dirs = basename(.tilepath(root, plans$tile_indices)),
             id_col = id_col, to_string = spec$to_string, drop = spec$drop,
-            root = root, geo_json = .arrow_meta_add_geoparquet(store)$geo,
-            threads = threads)
+            root = root,
+            geo_json = .arrow_meta_add_geoparquet(store)$geo %||% "",
+            geom = .writes_points_wkb(), threads = threads)
         store@params$crs <- ""
         vmsg(.v = verbose, sprintf(
             "[storeWrite] %.0f points into %d tiles (GiottoIngest)",

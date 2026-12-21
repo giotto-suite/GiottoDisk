@@ -308,7 +308,7 @@ test_that("transcripts stream into tile partitions within each FOV", {
 
     df <- as.data.frame(dplyr::collect(storeRead(st, omit_internals = FALSE)))
     expect_identical(nrow(df), 2L * n)
-    expect_identical(names(df)[5:6], c("feat_ID", "fov"))
+    expect_identical(names(df)[4:5], c("feat_ID", "fov"))
     nr <- st@tiles@metadata$n_records
     expect_identical(length(nr), 18L) # s = ceiling(sqrt(3000 / 500)) per FOV
     expect_lt(max(nr) / min(nr), 1.5)

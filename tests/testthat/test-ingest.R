@@ -188,7 +188,10 @@ test_that("Atera v1 zarr transcripts: the Rust decoder writes the R store", {
     write <- function(src) sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6),
         store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
         workers = 1L, window_rows = 300L, buffer_rows = 500L)
-    b <- .both_paths(write)
+    # gi_atera_tx_cells() has no switch for the WKB `geom` yet, so the R
+    # reference writes it too
+    b <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
+        .both_paths(write))
     expect_identical(length(b$r@tiles@metadata$n_records), 16L)
     .expect_same_store(b)
     # part files: the same per tile (several flushes per tile here)
