@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.24
+
+## changes
+- Points are numbered (`row_index`) in the order they are written, after the spatial sort, so points within a tile read back in spatial order. GiottoIngest stores the column in almost no space.
+
 # GiottoDisk 0.0.0.23
 
 ## changes

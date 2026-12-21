@@ -1066,7 +1066,8 @@ setMethod(
         .points_wkb(ctrs[, 1], ctrs[, 2])
     }
     .geom_parquet_frame(ctrs, wkb, meta, row_offset,
-        ext %||% .ext_to_num_vec(terra::ext(x)))
+        ext %||% .ext_to_num_vec(terra::ext(x)),
+        write_order = terra::geomtype(x) == "points")
 }
 
 # Points are their x_index/y_index. A WKB `geom` is written for them only
@@ -1103,8 +1104,12 @@ setMethod(
 }
 
 # The on-disk frame of a geometry store: row index, centroid, WKB (NULL for
-# none) and meta, in Morton order of the centroids over `gext`.
-.geom_parquet_frame <- function(ctrs, wkb, meta, row_offset, gext) {
+# none) and meta, in Morton order of the centroids over `gext`. Points
+# (`write_order`) are numbered as written, after the sort: a run that
+# delta-encodes to almost nothing where the writer can choose the encoding
+# (GiottoIngest). Polygons keep their arrival numbering.
+.geom_parquet_frame <- function(ctrs, wkb, meta, row_offset, gext,
+    write_order = FALSE) {
     data <- data.frame(
         row_index = as.integer(seq_len(nrow(ctrs)) + row_offset),
         x_index = ctrs[, 1],
@@ -1114,7 +1119,9 @@ setMethod(
     if (ncol(meta) > 0L) {
         data <- cbind(data, meta)
     }
-    data[order(.morton_encode(data$x_index, data$y_index, gext)), ]
+    data <- data[order(.morton_encode(data$x_index, data$y_index, gext)), ]
+    if (write_order) data$row_index <- as.integer(seq_len(nrow(data)) + row_offset)
+    data
 }
 
 # Points straight from their coordinates, as the SpatVector method writes
@@ -1131,7 +1138,8 @@ setMethod(
     store@geomtype <- "points"
     store@params$crs <- ""
     wkb <- if (.writes_points_wkb()) .points_wkb(x, y)
-    data <- .geom_parquet_frame(cbind(x, y), wkb, meta, row_offset, gext)
+    data <- .geom_parquet_frame(cbind(x, y), wkb, meta, row_offset, gext,
+        write_order = TRUE)
     .arrow_meta <- .arrow_meta_add_geoparquet(store, .arrow_meta)
     store_write_next <- methods::getMethod(
         "storeWrite",
@@ -1159,7 +1167,7 @@ setMethod(
     y <- y[o]
     data <- arrow::arrow_table(
         row_index = arrow::Array$create(
-            as.integer(row_offset + o), type = arrow::int32()),
+            as.integer(row_offset + seq_along(o)), type = arrow::int32()),
         x_index = x,
         y_index = y
     )

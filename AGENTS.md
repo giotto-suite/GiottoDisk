@@ -190,7 +190,9 @@ Enforced via `specialCols()`:
 Special cols are hidden from `colnames()` but available in queries; injected and dropped
 during materialization as needed.
 
-`row_index`: intrinsic row ordering within a source
+`row_index`: intrinsic row ordering within a source. Points are numbered as written, after
+  the Morton sort, so each tile's `row_index` is a 1..n run (delta-encoded by GiottoIngest);
+  polygons keep their arrival numbering.
 `source_id`: stable sort key across rbind/union stores — hive partition (`source_id=<uid>/`)
 `x_index`, `y_index`: float centroid coordinates for fast spatial extent filtering
 `geom`: WKB geometry column (GeoParquet spec). Polygons only by default: a points
