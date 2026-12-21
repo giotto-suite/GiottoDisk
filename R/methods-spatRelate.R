@@ -532,14 +532,19 @@ setMethod(
     # `wk` dep. Faster than going through output = "terra" since we
     # skip the `terra::values(sv) <- data` attribute attachment that
     # `.pgstore_to_spatial` does (we filter on geom only and pluck
-    # id_cols from the source tibble).
+    # id_cols from the source tibble). Points are read from x_index/y_index
+    # (adr/0029).
+    xy_points <- .pgeom_xy_points(trim_store)
     eval_chunk <- function(df) {
         if (is.null(df) || nrow(df) == 0L) return(NULL)
-        if (!"geom" %in% names(df)) {
+        x_sv <- if (xy_points) {
+            terra::vect(cbind(df$x_index, df$y_index), type = "points")
+        } else if ("geom" %in% names(df)) {
+            terra::vect(as.list(df$geom))
+        } else {
             stop("[spat_relate][terra] expected 'geom' col missing from chunk",
                 call. = FALSE)
         }
-        x_sv <- terra::vect(as.list(df$geom))
         y_sv <- terra::vect(y_wkt)
         rel <- terra::relate(x_sv, y_sv, relation = relation)
         keep <- if (is.matrix(rel)) {
@@ -563,11 +568,15 @@ setMethod(
         # Runs on workers: `::` on imports (see .calculate_overlap_terra_tiled).
         eval_tile <- function(df) {
             if (is.null(df) || base::nrow(df) == 0L) return(NULL)
-            if (!"geom" %in% names(df)) {
+            x_sv <- if (xy_points) {
+                terra::vect(base::cbind(df$x_index, df$y_index),
+                    type = "points")
+            } else if ("geom" %in% names(df)) {
+                terra::vect(as.list(df$geom))
+            } else {
                 stop("[spat_relate][terra] expected 'geom' col missing from tile",
                     call. = FALSE)
             }
-            x_sv <- terra::vect(as.list(df$geom))
             y_sv <- terra::vect(y_wkt)
             rel <- terra::relate(x_sv, y_sv, relation = relation)
             keep <- if (is.matrix(rel)) {

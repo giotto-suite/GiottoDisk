@@ -185,3 +185,96 @@ test_that("parquetGeomTileStore: flip_vertical alone leaves x as written", {
     expect_equal(tbl$x_index, c(0.5, 11))
     expect_equal(tbl$y_index, c(-0.5, -6))
 })
+
+# points: coordinates only, WKB on request ####
+
+.pt_files <- function(pgs) {
+    list.files(storePaths(pgs), pattern = "\\.parquet$", recursive = TRUE,
+        full.names = TRUE)
+}
+
+test_that("parquetGeomStore: points are written without WKB or GeoParquet", {
+    pgs <- parquetGeomStore() |> storeWrite(make_pts(5))
+    tab <- arrow::read_parquet(.pt_files(pgs)[[1L]], as_data_frame = FALSE)
+    expect_false("geom" %in% names(tab))
+    expect_null(tab$metadata$geo)
+    expect_equal(geomtype(pgs), "points")
+    sv <- storeRead(pgs, output = "terra")
+    expect_equal(unname(terra::crds(sv)[order(sv$cell_ID), ]),
+        cbind(as.numeric(1:5), as.numeric(1:5)))
+    expect_s3_class(storeRead(pgs, output = "sf"), "sf")
+})
+
+test_that("parquetGeomStore: data.frame points are written without WKB", {
+    df <- data.frame(feat_ID = letters[1:4], x = 1:4, y = 4:1)
+    pgs <- parquetGeomStore() |>
+        storeWrite(df, type = "points", id_col = "feat_ID",
+            sdimx = "x", sdimy = "y")
+    expect_false("geom" %in% names(arrow::read_parquet(.pt_files(pgs)[[1L]])))
+    sv <- storeRead(pgs, output = "terra")
+    expect_equal(nrow(sv), 4L)
+})
+
+test_that("parquetGeomStore: giottodisk.points_wkb writes a GeoParquet geom", {
+    pgs <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
+        parquetGeomStore() |> storeWrite(make_pts(5)))
+    tab <- arrow::read_parquet(.pt_files(pgs)[[1L]], as_data_frame = FALSE)
+    expect_true("geom" %in% names(tab))
+    expect_false(is.null(tab$metadata$geo))
+    expect_equal(nrow(storeRead(pgs, output = "terra")), 5L)
+})
+
+test_that("parquetGeomStore: a points store reopened from its path is points", {
+    pgs <- parquetGeomStore() |> storeWrite(make_pts(5))
+    reopened <- parquetGeomStore(pgs@path)
+    expect_equal(geomtype(reopened), "points")
+    expect_equal(nrow(storeRead(reopened, output = "terra")), 5L)
+    # a store that never went through initialize() after its write
+    unread <- parquetGeomStore(tempfile())
+    storeWrite(unread, make_pts(5))
+    expect_equal(nrow(storeRead(unread, output = "terra")), 5L)
+})
+
+test_that("parquetGeomStore: points as.data.table builds XY and WKB from coords", {
+    pgs <- parquetGeomStore() |> storeWrite(make_pts(3))
+    xy <- data.table::as.data.table(pgs, geom = "XY")
+    expect_true(all(c("x", "y", "cell_ID") %in% names(xy)))
+    expect_equal(sort(xy$x), c(1, 2, 3))
+    wkb <- data.table::as.data.table(pgs, geom = "wkb")
+    expect_true("geom" %in% names(wkb))
+    expect_equal(nrow(terra::vect(wkb$geom)), 3L)
+})
+
+test_that("parquetGeomStore: arrow reads of points never see an on-disk geom", {
+    pgs <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
+        parquetGeomStore() |> storeWrite(make_pts(5)))
+    expect_true("geom" %in% names(arrow::read_parquet(.pt_files(pgs)[[1L]])))
+    expect_false("geom" %in% names(storeRead(pgs, output = "query")))
+    expect_false("geom" %in% names(storeRead(pgs, output = "tibble")))
+    # `geom` is virtual on points: nameable, never read from disk
+    sel <- pgs[, c("cell_ID", "geom")]
+    expect_false("geom" %in% names(storeRead(sel, output = "query")))
+    expect_equal(nrow(storeRead(sel, output = "terra")), 5L)
+})
+
+# a points store written from another store never carries the source's WKB:
+# it has none, or WKB built afresh from the coordinates under the option
+test_that("parquetGeomStore: points written from a store build geom afresh", {
+    src <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
+        parquetGeomStore() |> storeWrite(make_pts(5)))
+    tab_of <- function(s) {
+        arrow::read_parquet(.pt_files(s)[[1L]], as_data_frame = FALSE)
+    }
+    for (type in c("parquetGeom", "parquetGeomTile")) {
+        dest <- storeWrite(storeCreate(path = tempfile(), type = type), src)
+        expect_false("geom" %in% names(tab_of(dest)), info = type)
+        expect_null(tab_of(dest)$metadata$geo, info = type)
+        dest <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE),
+            storeWrite(storeCreate(path = tempfile(), type = type), src))
+        tab <- tab_of(dest)
+        expect_false(is.null(tab$metadata$geo), info = type)
+        xy <- wk::wk_coords(wk::wkb(lapply(as.vector(tab$geom), as.raw)))
+        expect_equal(xy$x, as.vector(tab$x_index), info = type)
+        expect_equal(xy$y, as.vector(tab$y_index), info = type)
+    }
+})

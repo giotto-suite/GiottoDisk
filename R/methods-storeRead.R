@@ -310,6 +310,7 @@ setMethod("storeRead", signature("unionParquetGeomStore"), function(store,
             arrangecols = c("source_id", "tile_index", "row_index"),
             source_order = source_order,
             crs = store@params$crs,
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         ),
         .pgstore_to_spatial(atab,
@@ -318,7 +319,7 @@ setMethod("storeRead", signature("unionParquetGeomStore"), function(store,
             arrangecols = c("source_id", "tile_index", "row_index"),
             source_order = source_order,
             crs = store@params$crs,
-            use_xy_as_geom = isTRUE(store@params$use_xy_as_geom),
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         )
     )
@@ -456,13 +457,14 @@ setMethod("storeRead", signature("parquetGeomStore"), function(store,
         "vertex_dt" = .pgstore_to_vertex_dt(atab,
             dropcols = dropcols,
             crs = store@params$crs,
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         ),
         .pgstore_to_spatial(atab,
             output = output,
             dropcols = dropcols,
             crs = store@params$crs,
-            use_xy_as_geom = isTRUE(store@params$use_xy_as_geom),
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         )
     )
@@ -539,6 +541,7 @@ setMethod("storeRead", signature("parquetGeomTileStore"), function(store,
             dropcols = dropcols,
             arrangecols = c("source_id", "tile_index", "row_index"),
             crs = store@params$crs,
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         ),
         .pgstore_to_spatial(atab,
@@ -546,7 +549,7 @@ setMethod("storeRead", signature("parquetGeomTileStore"), function(store,
             dropcols = dropcols,
             arrangecols = c("source_id", "tile_index", "row_index"),
             crs = store@params$crs,
-            use_xy_as_geom = isTRUE(store@params$use_xy_as_geom),
+            use_xy_as_geom = .pgeom_xy_points(store),
             omit_internals = omit_internals
         )
     )
@@ -599,8 +602,7 @@ setMethod("as.data.frame", "parquetGeomBase",
         return(as.data.frame(storeRead(x, output = "tibble", ...)))
     }
     geom <- match.arg(geom, c("XY"))
-    if (nzchar(x@geomtype) && x@geomtype != "points" &&
-            !isTRUE(x@params$use_xy_as_geom)) {
+    if (nzchar(x@geomtype) && !.pgeom_xy_points(x)) {
         stop("geom = \"XY\" requires a point geometry store")
     }
     xy_cols <- c("x_index", "y_index")
@@ -715,8 +717,9 @@ setMethod("as.terra", "parquetGeomBase", function(x, ...) {
     output <- match.arg(output, choices = c("terra", "sf"))
 
     if (isTRUE(use_xy_as_geom)) {
-        # centroid path: build point geometries from x_index/y_index
-        dropcols <- unique(c("geom", dropcols))
+        # points: build point geometries from x_index/y_index
+        dropcols <- setdiff(unique(c("geom", dropcols)),
+            c("x_index", "y_index"))
         data <- .pstore_to_tibble(atab, dropcols = dropcols,
             omit_internals = omit_internals, ...)
         if (output == "sf") {
@@ -784,8 +787,22 @@ setMethod("as.terra", "parquetGeomBase", function(x, ...) {
     dropcols = character(0L),
     arrangecols = character(0L),
     crs = NULL,
+    use_xy_as_geom = FALSE,
     omit_internals = TRUE,
     ...) {
+    if (isTRUE(use_xy_as_geom)) {
+        # one vertex per point, in the shape wk_coords gives polygons
+        data <- .pstore_to_tibble(atab,
+            dropcols = setdiff(unique(c("geom", dropcols)),
+                c("x_index", "y_index")),
+            arrangecols = arrangecols,
+            omit_internals = omit_internals, ...)
+        v <- data.table::as.data.table(data)
+        data.table::setnames(v, c("x_index", "y_index"), c("x", "y"))
+        v[, c("feature_id", "part_id", "ring_id") :=
+            list(seq_len(.N), 1L, 0L)]
+        return(v)
+    }
     if (!requireNamespace("wk", quietly = TRUE)) {
         stop("[storeRead][vertex_dt] package 'wk' is required for ",
             "vertex_dt output. Install via install.packages('wk').",
@@ -1037,29 +1054,56 @@ sd_view_ref <- function(sdf) {
 # ST_Point, because ST_SetCrs(ST_Point()) fails to plan over multi-file scans
 # in sedonadb 0.4.
 .sedona_view_sql <- function(store, base_sql) {
-    if (!inherits(store, "parquetGeomBase") ||
-            !"geom" %in% .pstore_get_fields(store)) {
-        return(base_sql)
-    }
+    if (!inherits(store, "parquetGeomBase")) return(base_sql)
+    on_disk <- "geom" %in% .pstore_get_fields(store)
+    points <- .pgeom_xy_points(store)
+    if (!on_disk && !points) return(base_sql)
     # the files are read only for a store opened from a path, which has
     # neither @params$crs nor @geomtype
     has_type <- isTRUE(nzchar(store@geomtype))
-    geo_meta <- if (is.null(store@params$crs) || !has_type) {
+    geo_meta <- if (on_disk && (is.null(store@params$crs) || !has_type)) {
         .pgeom_geo_meta(store)
     }
     crs <- .sedona_crs_sql(store, geo_meta)
-    points <- if (has_type) {
-        identical(store@geomtype, "points")
-    } else {
-        identical(unlist(geo_meta$geometry_types), "Point")
+    # points written with WKB, opened from a path
+    if (!points && !has_type) {
+        points <- identical(unlist(geo_meta$geometry_types), "Point")
     }
     geom_sql <- if (points) {
         sprintf("ST_Point(x_index, y_index, %s)", crs)
     } else {
         sprintf("ST_SetCrs(geom, %s)", crs)
     }
-    sprintf("SELECT * EXCLUDE (geom), %s AS geom FROM (%s) AS _g",
-        geom_sql, base_sql)
+    .pgeom_view_select(geom_sql, base_sql, on_disk)
+}
+
+# Points (and centroid views of polygon stores) take their geometry from
+# x_index/y_index; a `geom` column, if on disk, is never read for them.
+# adr/0029.
+.pgeom_xy_points <- function(store) {
+    if (!inherits(store, "parquetGeomBase")) return(FALSE)
+    if (identical(store@geomtype, "points") ||
+            isTRUE(store@params$use_xy_as_geom)) {
+        return(TRUE)
+    }
+    # @geomtype unknown (store not initialized from disk): only points are
+    # written without WKB
+    !isTRUE(nzchar(store@geomtype)) && !"geom" %in% .pstore_get_fields(store)
+}
+
+# The base view's projection with `geom` built by `geom_sql`, replacing an
+# on-disk one.
+.pgeom_view_select <- function(geom_sql, base_sql, on_disk) {
+    sprintf("SELECT %s, %s AS geom FROM (%s) AS _g",
+        if (on_disk) "* EXCLUDE (geom)" else "*", geom_sql, base_sql)
+}
+
+# DuckDB base view of a store: points get `geom` from x_index/y_index, so
+# predicates, ST_Affine and the overlap join on `geom` see points.
+.duckdb_view_sql <- function(store, base_sql) {
+    if (!.pgeom_xy_points(store)) return(base_sql)
+    .pgeom_view_select("ST_Point(x_index, y_index)", base_sql,
+        "geom" %in% .pstore_get_fields(store))
 }
 
 # .pstore_to_duckdb ####
@@ -1140,7 +1184,7 @@ sd_view_ref <- function(sdf) {
         cast_fn = function(col, type) col)
     DBI::dbExecute(conn,
         sprintf('CREATE OR REPLACE TEMP VIEW "%s" AS %s',
-            base_view_name, base_sql))
+            base_view_name, .duckdb_view_sql(store, base_sql)))
 
     # --- 2. Build inner SQL via shared helper ---
     # DuckDB spatial's ST_GeomFromText takes (VARCHAR [, BOOLEAN]) — no
@@ -1893,8 +1937,19 @@ sd_view_ref <- function(sdf) {
 }
 
 .pstore_lazy_fields <- function(store, fields, output) {
-    if (is.null(fields)) return(NULL)
     if (isTRUE(attr(fields, "lazy"))) return(fields)
+    sql <- output %in% c("duckdb", "sedona")
+    # points `geom` is virtual: the SQL views build it, arrow reads never
+    # fetch an on-disk one (adr/0029)
+    arrow_points <- !sql && .pgeom_xy_points(store)
+    if (is.null(fields)) {
+        if (!arrow_points || !"geom" %in% .pstore_disk_fields(store)) {
+            return(NULL)
+        }
+        lazy <- setdiff(.pstore_disk_fields(store), "geom")
+        attr(lazy, "lazy") <- TRUE
+        return(lazy)
+    }
 
     # Restrict user fields to upstream-available (on-disk) cols. Any
     # requested fields that come from queued join ops' y-stores will be
@@ -1902,6 +1957,7 @@ sd_view_ref <- function(sdf) {
     # select in `.pbase_storeread_processing` -- they must NOT appear in
     # the upstream parquet projection.
     disk <- .pstore_disk_fields(store) %||% character(0L)
+    if (sql && .pgeom_xy_points(store)) disk <- union(disk, "geom")
     lazy <- intersect(fields, disk)
 
     # Widen with cols referenced by queued ops -- arrow/dplyr's `select`
@@ -1929,6 +1985,7 @@ sd_view_ref <- function(sdf) {
     if (output %in% c("terra", "sf", "vertex_dt")) {
         lazy <- unique(c("geom", lazy))
     }
+    if (arrow_points) lazy <- setdiff(lazy, "geom")
     attr(lazy, "lazy") <- TRUE
     lazy
 }
@@ -1978,6 +2035,8 @@ sd_view_ref <- function(sdf) {
 # manipulation (a supported pattern per AGENTS.md) stays correct.
 .pstore_effective_schema <- function(store) {
     base <- .pstore_disk_fields(store) %||% character(0L)
+    # points `geom` is virtual: always nameable, built where an engine needs it
+    if (.pgeom_xy_points(store)) base <- union(base, "geom")
     for (op in store@ops) {
         if (identical(op$type, "join")) {
             y_eff <- .pstore_effective_schema(op$y)

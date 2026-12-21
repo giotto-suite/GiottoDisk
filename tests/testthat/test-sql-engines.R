@@ -389,9 +389,12 @@ test_that("sedonadb: a store with a CRS reads in it, also when reopened from its
 test_that("sedonadb: a reopened one-point tile reads as points", {
     skip_if_not_installed("sedonadb", minimum_version = "0.4.0")
     # one point per tile: sedona reads its WKB as plain binary, so the view
-    # must build points from x/y -- known from the files, not @geomtype
-    pts <- parquetGeomStore() |> storeWrite(make_pts(2))
-    tiled <- parquetGeomTileStore() |> storeWrite(pts, threshold = 1L)
+    # must build points from x/y -- known from the files, not @geomtype.
+    # Points carry WKB only under the option, as stores written before it did.
+    tiled <- GiottoUtils::gwith_options(list(giottodisk.points_wkb = TRUE), {
+        pts <- parquetGeomStore() |> storeWrite(make_pts(2))
+        parquetGeomTileStore() |> storeWrite(pts, threshold = 1L)
+    })
     reopened <- parquetGeomTileStore(path = storePaths(tiled)[[1L]],
         uid = tiled@uid)
     expect_length(reopened@geomtype, 0L)
