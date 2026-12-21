@@ -102,18 +102,24 @@
 # NULL when the R workers should run instead.
 .atera_tx_cells_ingest <- function(zarr_path, cells, plan, root,
     qv_threshold, flip, window_rows, buffer_rows, compression, dropcols,
-    verbose = NULL) {
+    transcript_ids = TRUE, verbose = NULL) {
     if (length(dropcols) > 0L || !.gd_ingest_codec_ok(compression) ||
         !.gd_ingest("points_atera_zarr")) {
         return(NULL)
     }
+    # leaving out `geom` or `transcript_id` needs a build that can
+    cols <- list(geom = .writes_points_wkb(), transcript_id = transcript_ids)
+    if (!all(unlist(cols)) && !.gd_ingest("points_atera_zarr_cols")) {
+        return(NULL)
+    }
+    if (all(unlist(cols))) cols <- list()
     src <- .zarr_open(zarr_path)
     lk <- .atera_tx_lookups(src)
     .zarr_close(src)
     sz <- .atera_tx_sizes(.gd_ingest_threads(), length(cells), window_rows,
         buffer_rows)
     tryCatch(
-        GiottoIngest::gi_atera_tx_cells(zarr_path, cells,
+        do.call(GiottoIngest::gi_atera_tx_cells, c(list(zarr_path, cells,
             ords = match(cells, unique(plan$tile)) - 1L,
             s = vapply(cells, function(t) plan$s[plan$tile == t][1L],
                 numeric(1L)),
@@ -122,7 +128,7 @@
             gene_names = lk$gene_names, cw_gene = lk$cw_gene, root = root,
             qv_threshold = qv_threshold, flip = flip,
             window_rows = sz$window_rows, buffer_rows = sz$buffer_rows,
-            threads = sz$workers),
+            threads = sz$workers), cols)),
         giottoingest_unsupported = function(e) {
             vmsg(.v = verbose, "[zarr]", conditionMessage(e),
                 "; decoding in R")

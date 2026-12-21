@@ -26,6 +26,7 @@ setClass("AteraDiskReader",
     slots = list(
         atera_dir = "character",
         qv = "ANY",
+        transcript_ids = "logical",
         micron = "numeric",
         paths = "list",
         calls = "list",
@@ -33,6 +34,7 @@ setClass("AteraDiskReader",
     ),
     prototype = list(
         qv = 20,
+        transcript_ids = FALSE,
         backend = NULL
     )
 )
@@ -135,6 +137,7 @@ setMethod(
             flip_vertical = TRUE,
             dropcols = c(),
             qv_threshold = obj@qv,
+            transcript_ids = obj@transcript_ids,
             cores = GiottoUtils::determine_cores(),
             output = c("giottoPoints", "store"),
             verbose = NULL,
@@ -148,6 +151,7 @@ setMethod(
                 flip_vertical = flip_vertical,
                 dropcols = dropcols,
                 qv_threshold = qv_threshold,
+                transcript_ids = transcript_ids,
                 cores = cores,
                 output = output,
                 verbose = verbose,
@@ -535,6 +539,7 @@ setMethod(
     flip_vertical = TRUE,
     dropcols = c(),
     qv_threshold = 20,
+    transcript_ids = FALSE,
     cores = GiottoUtils::determine_cores(),
     output = c("giottoPoints", "store"),
     verbose = NULL,
@@ -552,6 +557,7 @@ setMethod(
         gsource, tenxZarrTxInput(path),
         store_type = "parquetGeomTile",
         qv_threshold = qv_threshold,
+        transcript_ids = transcript_ids,
         flip_vertical = flip_vertical,
         dropcols = dropcols,
         workers = cores,
@@ -565,7 +571,7 @@ setMethod(
 
 #' @export
 setMethod("$", signature("AteraDiskReader"), function(x, name) {
-    if (name %in% c("atera_dir", "qv", "micron")) {
+    if (name %in% c("atera_dir", "qv", "transcript_ids", "micron")) {
         return(methods::slot(x, name))
     }
     x@calls[[name]]
@@ -573,16 +579,17 @@ setMethod("$", signature("AteraDiskReader"), function(x, name) {
 
 #' @export
 setMethod("$<-", signature("AteraDiskReader"), function(x, name, value) {
-    if (name %in% c("atera_dir", "qv")) {
+    if (name %in% c("atera_dir", "qv", "transcript_ids")) {
         methods::slot(x, name) <- value
         return(initialize(x))
     }
-    stop("Only 'atera_dir' and 'qv' can be set", call. = FALSE)
+    stop("Only 'atera_dir', 'qv' and 'transcript_ids' can be set",
+        call. = FALSE)
 })
 
 #' @export
 `.DollarNames.AteraDiskReader` <- function(x, pattern) {
-    dn <- c("atera_dir", "qv", "micron")
+    dn <- c("atera_dir", "qv", "transcript_ids", "micron")
     if (length(x@calls)) dn <- c(dn, paste0(names(x@calls), "()"))
     utils::.DollarNames(dn, pattern)
 }
@@ -593,6 +600,7 @@ setMethod("show", signature("AteraDiskReader"), function(object) {
     cat("dir       :", if (length(d)) GiottoUtils::str_abbreviate(d) else "",
         "\n")
     cat("qv_cutoff :", paste(object@qv, collapse = ", "), "\n")
+    cat("tx_ids    :", object@transcript_ids, "\n")
     cat("micron    :", paste(object@micron, collapse = ", "), "\n")
     if (length(object@calls)) {
         cat("funs      :", paste0(names(object@calls), "()",
@@ -614,6 +622,9 @@ setMethod("show", signature("AteraDiskReader"), function(object) {
 #'   path to one
 #' @param qv_threshold minimum Phred-scaled quality score retained for
 #'   transcripts
+#' @param transcript_ids whether transcripts get a `transcript_id` column.
+#'   Atera ships no transcript ids, so `TRUE` synthesizes one from each
+#'   transcript's place in the archive. Default `FALSE`.
 #' @returns `AteraDiskReader` object
 #' @examples
 #' \dontrun{
@@ -621,11 +632,14 @@ setMethod("show", signature("AteraDiskReader"), function(object) {
 #' g <- rdr$create_gobject()
 #' }
 #' @export
-importAteraDisk <- function(atera_dir = NULL, backend, qv_threshold = 20) {
+importAteraDisk <- function(atera_dir = NULL, backend, qv_threshold = 20,
+    transcript_ids = FALSE) {
     if (missing(backend)) {
         stop("[importAteraDisk] `backend` is required", call. = FALSE)
     }
-    a <- list(Class = "AteraDiskReader", backend = backend, qv = qv_threshold)
+    checkmate::assert_flag(transcript_ids)
+    a <- list(Class = "AteraDiskReader", backend = backend, qv = qv_threshold,
+        transcript_ids = transcript_ids)
     if (!is.null(atera_dir)) a$atera_dir <- atera_dir
     do.call(methods::new, args = a)
 }
