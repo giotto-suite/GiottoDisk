@@ -103,18 +103,19 @@
 # NULL when the R workers should run instead.
 .atera_tx_cells_ingest <- function(zarr_path, cells, plan, root,
     qv_threshold, flip, window_rows, buffer_rows, compression, dropcols,
-    transcript_ids = TRUE, verbose = NULL) {
+    transcript_ids = FALSE, verbose = NULL) {
     if (length(dropcols) > 0L || !.gd_ingest_codec_ok(compression) ||
         !.gd_ingest("points_atera_zarr") ||
         !.gd_ingest("points_row_index_write_order")) {
         return(NULL)
     }
-    # leaving out `geom` or `transcript_id` needs a build that can
+    # a build with the switches is told both (they default to off); an
+    # older one always writes both columns, so it serves only that request
     cols <- list(geom = .writes_points_wkb(), transcript_id = transcript_ids)
-    if (!all(unlist(cols)) && !.gd_ingest("points_atera_zarr_cols")) {
-        return(NULL)
+    if (!.gd_ingest("points_atera_zarr_cols")) {
+        if (!all(unlist(cols))) return(NULL)
+        cols <- list()
     }
-    if (all(unlist(cols))) cols <- list()
     src <- .zarr_open(zarr_path)
     lk <- .atera_tx_lookups(src)
     .zarr_close(src)

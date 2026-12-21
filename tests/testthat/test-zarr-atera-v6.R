@@ -73,7 +73,8 @@ test_that("transcripts stream straight into balanced tile partitions", {
     src <- gDirSource(path = withr::local_tempdir())
     st <- sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6_zip("transcripts")),
         store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
-        workers = 1L, window_rows = 300L, buffer_rows = 500L)
+        workers = 1L, window_rows = 300L, buffer_rows = 500L,
+        transcript_ids = TRUE)
     expect_s4_class(st, "parquetGeomTileStore")
 
     df <- as.data.frame(dplyr::collect(storeRead(st, omit_internals = FALSE)))
@@ -109,7 +110,8 @@ test_that("transcripts stream straight into balanced tile partitions", {
     # the same store from parallel workers
     st2 <- sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6_zip("transcripts")),
         store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
-        workers = 2L, window_rows = 300L, buffer_rows = 500L)
+        workers = 2L, window_rows = 300L, buffer_rows = 500L,
+        transcript_ids = TRUE)
     expect_identical(st2@tiles@metadata$n_records, nr)
 })
 

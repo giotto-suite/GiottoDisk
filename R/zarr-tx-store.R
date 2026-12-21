@@ -270,7 +270,8 @@ tenxZarrTxInput <- function(zarr_path) {
 #'   per tile. Default: derived like `window_rows`
 #' @param dropcols attribute columns not to write
 #' @param transcript_ids Atera: write `transcript_id`, synthesized from
-#'   each transcript's place in the archive (v6 archives ship no ids)
+#'   each transcript's place in the archive. Default `FALSE`: v6 archives
+#'   ship no ids
 #' @export
 setMethod(
     "storeWrite",
@@ -279,7 +280,7 @@ setMethod(
         flip_vertical = TRUE, workers = .par_workers(),
         window_rows = NULL, buffer_rows = NULL,
         compression = .parquet_compression(), dropcols = character(0L),
-        transcript_ids = TRUE, verbose = NULL, ...) {
+        transcript_ids = FALSE, verbose = NULL, ...) {
         vmsg(.is_debug = TRUE,
             "[storeWrite] parquetGeomTileStore,tenxZarrTxInput")
         src <- .zarr_open(data@path)
