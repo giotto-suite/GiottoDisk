@@ -154,6 +154,38 @@ test_that("a renamed union reads by its new names", {
 })
 
 
+test_that("a transposed store renames in the order dimnames() gives", {
+    m <- .rn_mat(n_genes = 6L, n_cells = 5L)
+    tp <- t(.rn_store(m))
+    # rows are cells on a transposed store
+    rownames(tp) <- paste0("C", 1:5)
+    colnames(tp) <- paste0("F", 1:6)
+    expect_equal(dimnames(tp), list(paste0("C", 1:5), paste0("F", 1:6)))
+    expect_equal(dimnames(t(tp)), list(paste0("F", 1:6), paste0("C", 1:5)))
+    want <- t(as.matrix(m))
+    dimnames(want) <- list(paste0("C", 1:5), paste0("F", 1:6))
+    expect_equal(as.matrix(as(tp, "dgCMatrix")), want)
+    expect_error(rownames(tp) <- paste0("X", 1:6), "cell names length")
+
+    # square: lengths cannot catch a swap
+    sq <- .rn_mat(n_genes = 5L, n_cells = 5L, seed = 2L)
+    tq <- t(.rn_store(sq))
+    dimnames(tq) <- list(paste0("C", 1:5), paste0("F", 1:5))
+    expect_identical(tq@feat_ids, paste0("F", 1:5))
+    expect_identical(tq@cell_ids, paste0("C", 1:5))
+})
+
+test_that("a transposed union renames its substores along the right axis", {
+    x <- .mixed_panel_union()
+    tu <- t(x$u)
+    rownames(tu) <- paste0("C", 1:12)
+    want <- t(as.matrix(x$m))
+    rownames(want) <- paste0("C", 1:12)
+    expect_identical(unlist(lapply(tu@stores, function(s) s@cell_ids)),
+        paste0("C", 1:12))
+    expect_equal(rowSums(tu), rowSums(want))
+})
+
 test_that("normalizeGiotto runs on a multi of disk-backed samples", {
     skip_if_not_installed("Giotto")
 

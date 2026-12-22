@@ -1023,13 +1023,20 @@ setMethod("dimnames<-",
                      "may have narrowed.", call. = FALSE)
             }
         }
-        if (length(value) >= 1L && !is.null(value[[1L]])) {
-            .check(value[[1L]], as.integer(x@n_genes), "feature")
-            x@feat_ids <- as.character(value[[1L]])
+        # `value` is in the order dimnames() returns, rows first; on a
+        # transposed store the rows are cells
+        sides <- .pe_orient(x,
+            if (length(value) >= 1L) value[[1L]],
+            if (length(value) >= 2L) value[[2L]])
+        feats <- sides[[1L]]
+        cells <- sides[[2L]]
+        if (!is.null(feats)) {
+            .check(feats, as.integer(x@n_genes), "feature")
+            x@feat_ids <- as.character(feats)
         }
-        if (length(value) >= 2L && !is.null(value[[2L]])) {
-            .check(value[[2L]], as.integer(x@n_cells), "cell")
-            x@cell_ids <- as.character(value[[2L]])
+        if (!is.null(cells)) {
+            .check(cells, as.integer(x@n_cells), "cell")
+            x@cell_ids <- as.character(cells)
         }
         if (inherits(x, "unionParquetExprStore")) x <- .upe_push_ids(x)
         x
