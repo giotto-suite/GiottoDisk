@@ -200,8 +200,8 @@
 # transcripts ####
 
 # Canonical transcripts.parquet schema (matches the 10x-shipped file).
-.xenium_tx_schema <- function() {
-    arrow::schema(
+.xenium_tx_schema <- function(transcript_id = TRUE) {
+    s <- arrow::schema(
         transcript_id = arrow::uint64(),
         cell_id = arrow::string(),
         overlaps_nucleus = arrow::uint8(),
@@ -214,6 +214,7 @@
         nucleus_distance = arrow::float32(),
         codeword_index = arrow::int32()
     )
+    if (transcript_id) s else s[setdiff(names(s), "transcript_id")]
 }
 
 # Lookups for the transcript arrays, resolved per source. Format v4
@@ -421,13 +422,16 @@
 #' @noRd
 .xenium_tx_worker <- function(tiles, zarr_path, gene_lookup, qv_threshold,
     part_path, flush_rows = 2000000L, compression = "zstd",
-    layout = "xenium-zarr-v1") {
+    layout = "xenium-zarr-v1", transcript_ids = FALSE) {
     src <- .zarr_open(zarr_path)
     on.exit(.zarr_close(src), add = TRUE)
     v6 <- identical(layout, "atera-zarr-v6")
     lk <- if (v6) .atera_tx_lookups(src) else
         .zarr_tx_lookups(src, gene_lookup)
-    schema_tx <- .xenium_tx_schema()
+    # Xenium's transcript_id is 10x's own and always kept; a v6 archive has
+    # none, so it is made up only when asked for
+    keep_tid <- !v6 || isTRUE(transcript_ids)
+    schema_tx <- .xenium_tx_schema(transcript_id = keep_tid)
     sink <- arrow::FileOutputStream$create(part_path)
     props <- arrow::ParquetWriterProperties$create(
         column_names = schema_tx$names,
@@ -461,6 +465,7 @@
                 qv_threshold, fov_names = lk$fov_names)
         }
         if (is.null(tbl)) next
+        if (!keep_tid) tbl$transcript_id <- NULL
         buf[[length(buf) + 1L]] <- tbl
         buf_rows <- buf_rows + nrow(tbl)
         n_total <- n_total + nrow(tbl)
@@ -480,7 +485,8 @@
 .zarr_transcripts_to_parquet <- function(src, out_path, gene_lookup,
     qv_threshold = NULL, workers = 1L, zarr_path = NULL,
     flush_rows = 2000000L, compression = "zstd", verbose = NULL,
-    layout = "xenium-zarr-v1", window_rows = 4194304L) {
+    layout = "xenium-zarr-v1", window_rows = 4194304L,
+    transcript_ids = FALSE) {
     t0 <- Sys.time()
     if (identical(layout, "atera-zarr-v6")) {
         tiles <- .atera_tx_units(src, window_rows = window_rows)
@@ -514,7 +520,8 @@
                 tiles = tile_groups[[i]], zarr_path = zarr_path,
                 gene_lookup = gene_lookup, qv_threshold = qv_threshold,
                 part_path = part_paths[i], flush_rows = flush_rows,
-                compression = compression, layout = layout
+                compression = compression, layout = layout,
+                transcript_ids = transcript_ids
             )
         }
         counts <- if (.Platform$OS.type == "unix") {
@@ -544,7 +551,8 @@
         zarr_path = if (!is.null(zarr_path)) zarr_path else src$path,
         gene_lookup = gene_lookup, qv_threshold = qv_threshold,
         part_path = out_path, flush_rows = flush_rows,
-        compression = compression, layout = layout
+        compression = compression, layout = layout,
+        transcript_ids = transcript_ids
     )
     GiottoUtils::vmsg(sprintf(
         "  transcripts.parquet: %d rows in %.2fs", total_rows,

@@ -73,7 +73,8 @@ test_that("transcripts stream straight into balanced tile partitions", {
     src <- gDirSource(path = withr::local_tempdir())
     st <- sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6_zip("transcripts")),
         store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
-        workers = 1L, window_rows = 300L, buffer_rows = 500L)
+        workers = 1L, window_rows = 300L, buffer_rows = 500L,
+        transcript_ids = TRUE)
     expect_s4_class(st, "parquetGeomTileStore")
 
     df <- as.data.frame(dplyr::collect(storeRead(st, omit_internals = FALSE)))
@@ -109,7 +110,8 @@ test_that("transcripts stream straight into balanced tile partitions", {
     # the same store from parallel workers
     st2 <- sourceWrite(src, GiottoDisk:::tenxZarrTxInput(av6_zip("transcripts")),
         store_type = "parquetGeomTile", threshold = 100, qv_threshold = 30,
-        workers = 2L, window_rows = 300L, buffer_rows = 500L)
+        workers = 2L, window_rows = 300L, buffer_rows = 500L,
+        transcript_ids = TRUE)
     expect_identical(st2@tiles@metadata$n_records, nr)
 })
 
@@ -154,11 +156,20 @@ test_that("xeniumZarrToParquet converts a v6 folder", {
     out <- withr::local_tempdir()
     res <- xeniumZarrToParquet(av6, out, workers = 1L, verbose = FALSE)
     expect_identical(nrow(arrow::read_parquet(res$cells)), 13L)
-    expect_identical(nrow(arrow::read_parquet(res$transcripts)), 1023L)
+    tx <- arrow::read_parquet(res$transcripts)
+    expect_identical(nrow(tx), 1023L)
+    # Atera ships no transcript ids; none are made up by default
+    expect_false("transcript_id" %in% names(tx))
     expect_identical(nrow(arrow::read_parquet(res$cell_feature_matrix)), 315L)
     expect_true(file.exists(file.path(out, "experiment.xenium")))
     man <- jsonlite::fromJSON(file.path(out, "conversion_manifest.json"))
     expect_identical(man$layout_version, "atera-zarr-v6")
+    # transcript_ids = TRUE makes them up, from parallel workers too
+    res2 <- xeniumZarrToParquet(av6, withr::local_tempdir(), what = "transcripts",
+        workers = 2L, transcript_ids = TRUE, verbose = FALSE)
+    tid <- dplyr::pull(dplyr::collect(arrow::open_dataset(res2$transcripts)),
+        "transcript_id")
+    expect_setequal(as.character(tid), as.character(av6_tx_table()$transcript_id))
 })
 
 test_that("importAteraDisk builds a gobject from the raw Atera folder", {

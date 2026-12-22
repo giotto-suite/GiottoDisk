@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.25
+
+## changes
+- Writing Atera transcripts straight to a store (`storeWrite()` / `sourceWrite()` on a `tenxZarrTxInput`) and converting them with `xeniumZarrToParquet()` also leave out `transcript_id` unless `transcript_ids = TRUE`, as `importAteraDisk()` already does.
+
 # GiottoDisk 0.0.0.24
 
 ## changes
