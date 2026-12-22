@@ -342,7 +342,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         step$relation %in% c("intersects", "covered_by")
 }
 
-# A crop region as a filter on `sdimx` / `sdimy`: bounding-box `ranges`
+# A crop region as a filter on `x_index` / `y_index`: bounding-box `ranges`
 # always (what parquet statistics prune on), `sides`, one half-plane per side
 # of a convex polygon up to `giottodisk.crop_halfplane_max`, and otherwise the
 # region itself, tested `exact`ly on the rows the ranges keep. `expr` is the
@@ -361,7 +361,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     if (.is_convex_ring(g) &&
         nrow(corners) <= getOption("giottodisk.crop_halfplane_max", 64L)) {
         r <- .range_expr(bb)
-        sides <- .affine_halfplane_expr(corners, "sdimx", "sdimy")
+        sides <- .affine_halfplane_expr(corners, "x_index", "y_index")
         return(list(expr = call("&", r, sides), ranges = r, sides = sides,
             exact = NULL))
     }
@@ -372,7 +372,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @keywords internal
 #' @noRd
 .range_expr <- function(b) {
-    cols <- c("sdimx", "sdimx", "sdimy", "sdimy")
+    cols <- c("x_index", "x_index", "y_index", "y_index")
     ops <- c(">=", "<=", ">=", "<=")
     terms <- lapply(which(is.finite(b)), function(i) {
         call(ops[[i]], as.name(cols[[i]]), b[[i]])
@@ -433,7 +433,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     if (!inherits(co, "dataStore")) {
         # ranges first: the sides then cost one pass over the box's rows only
         keep <- eval(f$ranges, envir = co, enclos = baseenv())
-        cand <- co[rep_len(keep, nrow(co)), c("cell_ID", "sdimx", "sdimy"),
+        cand <- co[rep_len(keep, nrow(co)), c("cell_ID", "x_index", "y_index"),
             with = FALSE]
         if (!is.null(f$sides)) {
             cand <- cand[eval(f$sides, envir = cand, enclos = baseenv())]
@@ -445,7 +445,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
     if (is.null(f$exact)) {
         return(dplyr::select(q, "cell_ID"))
     }
-    cand <- dplyr::collect(dplyr::select(q, "cell_ID", "sdimx", "sdimy"))
+    cand <- dplyr::collect(dplyr::select(q, "cell_ID", "x_index", "y_index"))
     .ids_arrow(.exact_hits(cand, f$exact))
 }
 
@@ -454,7 +454,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @noRd
 .exact_hits <- function(cand, region) {
     if (!nrow(cand)) return(character(0L))
-    pts <- terra::vect(as.matrix(cand[, c("sdimx", "sdimy")]),
+    pts <- terra::vect(as.matrix(cand[, c("x_index", "y_index")]),
         type = "points")
     hit <- terra::relate(pts, region, relation = "intersects", pairs = TRUE)
     cand$cell_ID[sort(unique(hit[, 1L]))]
