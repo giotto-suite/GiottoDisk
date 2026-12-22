@@ -13,6 +13,7 @@ xeniumZarrToParquet(
   overwrite = FALSE,
   workers = .par_workers(),
   compression = "zstd",
+  transcript_ids = FALSE,
   verbose = NULL
 )
 }
@@ -36,6 +37,10 @@ by the memory budget)}
 \item{compression}{parquet compression codec (falls back to
 \code{"snappy"} when the arrow build lacks the requested codec)}
 
+\item{transcript_ids}{Atera v1: write a \code{transcript_id}, synthesized from
+each transcript's place in the archive. Default \code{FALSE}: v6 archives
+ship no ids. Xenium's own \code{transcript_id} is always kept}
+
 \item{verbose}{be verbose}
 }
 \value{
@@ -55,8 +60,9 @@ consumed by \code{\link[=parquetExprStore]{parquetExprStore()}}: \code{row_id}, 
 Output is unfiltered and unflipped. Transcripts with \code{workers > 1} are
 written as a \verb{transcripts/} directory of parquet shards, which
 \code{\link[arrow:open_dataset]{arrow::open_dataset()}} reads transparently. Atera v1 transcripts keep
-their per-transcript \code{cell_id} and \code{overlaps_nucleus}; \code{transcript_id}
-is synthesized and \code{fov_name} is \code{NA}.
+their per-transcript \code{cell_id} and \code{overlaps_nucleus}; they ship no
+\code{transcript_id} (one is made up only with \code{transcript_ids = TRUE}) and
+\code{fov_name} is \code{NA}.
 
 The disk readers (\code{\link[=importXeniumDisk]{importXeniumDisk()}}, \code{\link[=importAteraDisk]{importAteraDisk()}}) read zarr
 input directly -- this entry point is for producing parquet outside of

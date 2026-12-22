@@ -196,7 +196,8 @@
 # directory with workers > 1).
 .zarr_convert_transcripts <- function(path, output, qv_threshold = NULL,
     workers = .par_workers(), window_rows = 4194304L, gene_lookup = NULL,
-    overwrite = FALSE, compression = "zstd", verbose = NULL) {
+    overwrite = FALSE, compression = "zstd", transcript_ids = FALSE,
+    verbose = NULL) {
     layout <- .zarr_detect_product(path, "transcripts")
     if (is.null(gene_lookup) && !identical(layout, "atera-zarr-v6")) {
         gene_lookup <- .zarr_gene_lookup(dirname(path))
@@ -209,7 +210,7 @@
         src, output, gene_lookup = gene_lookup,
         qv_threshold = qv_threshold, workers = workers, zarr_path = path,
         compression = compression, verbose = verbose, layout = layout,
-        window_rows = as.integer(window_rows)
+        window_rows = as.integer(window_rows), transcript_ids = transcript_ids
     )
     invisible(output)
 }
@@ -266,8 +267,9 @@
 #' Output is unfiltered and unflipped. Transcripts with `workers > 1` are
 #' written as a `transcripts/` directory of parquet shards, which
 #' [arrow::open_dataset()] reads transparently. Atera v1 transcripts keep
-#' their per-transcript `cell_id` and `overlaps_nucleus`; `transcript_id`
-#' is synthesized and `fov_name` is `NA`.
+#' their per-transcript `cell_id` and `overlaps_nucleus`; they ship no
+#' `transcript_id` (one is made up only with `transcript_ids = TRUE`) and
+#' `fov_name` is `NA`.
 #'
 #' The disk readers ([importXeniumDisk()], [importAteraDisk()]) read zarr
 #' input directly -- this entry point is for producing parquet outside of
@@ -284,6 +286,9 @@
 #'   by the memory budget)
 #' @param compression parquet compression codec (falls back to
 #'   `"snappy"` when the arrow build lacks the requested codec)
+#' @param transcript_ids Atera v1: write a `transcript_id`, synthesized from
+#'   each transcript's place in the archive. Default `FALSE`: v6 archives
+#'   ship no ids. Xenium's own `transcript_id` is always kept
 #' @param verbose be verbose
 #' @returns invisible named list of output paths for the converted
 #'   products
@@ -301,6 +306,7 @@ xeniumZarrToParquet <- function(
     overwrite = FALSE,
     workers = .par_workers(),
     compression = "zstd",
+    transcript_ids = FALSE,
     verbose = NULL) {
     checkmate::assert_directory_exists(xenium_dir)
     what <- match.arg(what, several.ok = TRUE)
@@ -336,7 +342,7 @@ xeniumZarrToParquet <- function(
                 if (workers > 1L) "transcripts" else "transcripts.parquet"),
             qv_threshold = qv_threshold, workers = workers,
             overwrite = overwrite, compression = compression,
-            verbose = verbose
+            transcript_ids = transcript_ids, verbose = verbose
         )
     }
     if (need[["cell_feature_matrix"]]) {
