@@ -258,9 +258,7 @@ setMethod(
         store@geomtype <- terra::geomtype(data)
         store@params$crs <- terra::crs(data)
         if (store@geomtype == "polygons") {
-            .pgeom_max_poly_radius(store) <- sqrt(
-                suppressWarnings(max(terra::expanse(data), na.rm = TRUE)) / pi
-            )
+            .pgeom_max_half_extent(store) <- .half_extent_of(data)
         }
         # get meta if not already separate
         if (is.null(meta)) {
@@ -581,12 +579,8 @@ setMethod(
         ]
         store@params$crs <- written_stores[[1]]@params$crs
         if (type == "polygons") {
-            poly_radii <- vapply(written_stores, function(s) {
-                .pgeom_max_poly_radius(s) %||% NA_real_
-            }, numeric(1L))
-            if (any(!is.na(poly_radii))) {
-                .pgeom_max_poly_radius(store) <- max(poly_radii, na.rm = TRUE)
-            }
+            .pgeom_max_half_extent(store) <- .max_half_extent_of(
+                written_stores)
         }
         initialize(store)
     }
@@ -751,12 +745,8 @@ setMethod(
         ]
         store@params$crs <- written_stores[[1]]@params$crs
         if (type == "polygons") {
-            poly_radii <- vapply(written_stores, function(s) {
-                .pgeom_max_poly_radius(s) %||% NA_real_
-            }, numeric(1L))
-            if (any(!is.na(poly_radii))) {
-                .pgeom_max_poly_radius(store) <- max(poly_radii, na.rm = TRUE)
-            }
+            .pgeom_max_half_extent(store) <- .max_half_extent_of(
+                written_stores)
         }
         initialize(store)
     }
@@ -846,9 +836,7 @@ setMethod(
             !vapply(written_stores, is.null, FUN.VALUE = logical(1L))
         ]
         store@params$crs <- data@params$crs
-        if (!is.null(.pgeom_max_poly_radius(data))) {
-            .pgeom_max_poly_radius(store) <- .pgeom_max_poly_radius(data)
-        }
+        .pgeom_max_half_extent(store) <- .pgeom_max_half_extent(data)
         initialize(store)
     }
 )

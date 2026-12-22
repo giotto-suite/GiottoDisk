@@ -296,7 +296,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 #' @keywords internal
 #' @noRd
 .crop_step_ids <- function(gobject, step, carriers) {
-    region <- terra::vect(step$region)
+    region <- .crop_region_vect(step$region)
     switch(step$geom,
         centroid = {
             pts <- carriers$points(step$space)
@@ -318,6 +318,146 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         },
         stop("[crop] unknown geom '", step$geom, "'", call. = FALSE)
     )
+}
+
+# A recorded crop region as a SpatVector: a box (numeric, an open side
+# infinite) is built with open sides clamped, the most terra can hold.
+#' @keywords internal
+#' @noRd
+.crop_region_vect <- function(region) {
+    if (is.numeric(region)) {
+        b <- pmin(pmax(region, -1e15), 1e15)
+        return(terra::as.polygons(terra::ext(b)))
+    }
+    terra::vect(region)
+}
+
+# Centroid crops in the native frame -- what the view optimizer leaves after
+# moving and folding them -- that ask "is the centroid in the region",
+# boundary included.
+#' @keywords internal
+#' @noRd
+.crop_runs_as_filter <- function(step) {
+    identical(step$geom, "centroid") && is.na(step$space) &&
+        step$relation %in% c("intersects", "covered_by")
+}
+
+# A crop region as a filter on `x_index` / `y_index`: bounding-box `ranges`
+# always (what parquet statistics prune on), `sides`, one half-plane per side
+# of a convex polygon up to `giottodisk.crop_halfplane_max`, and otherwise the
+# region itself, tested `exact`ly on the rows the ranges keep. `expr` is the
+# whole filter, for engines that plan it themselves.
+#' @keywords internal
+#' @noRd
+.crop_region_filter <- function(region) {
+    if (is.numeric(region)) {
+        r <- .range_expr(region)
+        return(list(expr = r, ranges = r, sides = NULL, exact = NULL))
+    }
+    v <- terra::vect(region)
+    bb <- as.vector(terra::ext(v))[1:4]
+    g <- terra::geom(v)
+    corners <- unique(g[, c("x", "y"), drop = FALSE])
+    if (.is_convex_ring(g) &&
+        nrow(corners) <= getOption("giottodisk.crop_halfplane_max", 64L)) {
+        r <- .range_expr(bb)
+        sides <- .affine_halfplane_expr(corners, "x_index", "y_index")
+        return(list(expr = call("&", r, sides), ranges = r, sides = sides,
+            exact = NULL))
+    }
+    r <- .range_expr(bb)
+    list(expr = r, ranges = r, sides = NULL, exact = v)
+}
+
+#' @keywords internal
+#' @noRd
+.range_expr <- function(b) {
+    cols <- c("x_index", "x_index", "y_index", "y_index")
+    ops <- c(">=", "<=", ">=", "<=")
+    terms <- lapply(which(is.finite(b)), function(i) {
+        call(ops[[i]], as.name(cols[[i]]), b[[i]])
+    })
+    if (!length(terms)) return(TRUE)
+    Reduce(function(a, b) call("&", a, b), terms)
+}
+
+# One ring, no holes, every turn the same way.
+#' @keywords internal
+#' @noRd
+.is_convex_ring <- function(g) {
+    if (length(unique(g[, "geom"])) != 1L ||
+        length(unique(g[, "part"])) != 1L || any(g[, "hole"] != 0)) {
+        return(FALSE)
+    }
+    p <- unique(g[, c("x", "y"), drop = FALSE])
+    n <- nrow(p)
+    if (n < 3L) return(FALSE)
+    i1 <- c(2:n, 1L)
+    i2 <- c(3:n, 1L, 2L)
+    cr <- (p[i1, 1L] - p[, 1L]) * (p[i2, 2L] - p[i1, 2L]) -
+        (p[i1, 2L] - p[, 2L]) * (p[i2, 1L] - p[i1, 1L])
+    cr <- cr[abs(cr) > 1e-12 * max(abs(cr))]
+    all(cr > 0) || all(cr < 0)
+}
+
+# A centroid crop run as a filter on the locations, inside their read: a
+# backed `@coordinates` stays a lazy arrow query, and only a non-convex
+# region's candidates are read for the exact test. On a multi each sample is
+# filtered in its own native coordinates and the set is materialized, as a
+# multi's set always is.
+#' @keywords internal
+#' @noRd
+.centroid_crop_ids <- function(gobject, step, spat_unit = NULL) {
+    f <- .crop_region_filter(step$region)
+    read_args <- list(gobject, output = "spatLocsObj", spat_unit = spat_unit)
+    if (inherits(gobject, "giottoMulti")) read_args$per_sample <- TRUE
+    sl <- tryCatch(do.call(GiottoClass::getSpatialLocations, read_args),
+        error = function(e) NULL)
+    if (is.null(sl)) {
+        warning("[view] crop step skipped: no spatial locations available",
+            call. = FALSE)
+        return(NULL)
+    }
+    if (inherits(sl, "spatLocsObj")) return(.filter_locs(sl@coordinates, f))
+    ids <- lapply(Filter(function(x) inherits(x, "spatLocsObj"), sl),
+        function(x) dplyr::collect(.filter_locs(x@coordinates, f))$cell_ID)
+    .ids_arrow(unlist(ids, use.names = FALSE))
+}
+
+# The cell_IDs of one location table (or store) that pass the filter, as
+# arrow. A store is filtered inside its read and stays lazy; an in-memory
+# table is filtered where it is, so only the surviving IDs become arrow.
+#' @keywords internal
+#' @noRd
+.filter_locs <- function(co, f) {
+    if (!inherits(co, "dataStore")) {
+        # ranges first: the sides then cost one pass over the box's rows only
+        keep <- eval(f$ranges, envir = co, enclos = baseenv())
+        cand <- co[rep_len(keep, nrow(co)), c("cell_ID", "x_index", "y_index"),
+            with = FALSE]
+        if (!is.null(f$sides)) {
+            cand <- cand[eval(f$sides, envir = cand, enclos = baseenv())]
+        }
+        if (is.null(f$exact)) return(.ids_arrow(cand$cell_ID))
+        return(.ids_arrow(.exact_hits(cand, f$exact)))
+    }
+    q <- dplyr::filter(storeRead(co, output = "query"), !!f$expr)
+    if (is.null(f$exact)) {
+        return(dplyr::select(q, "cell_ID"))
+    }
+    cand <- dplyr::collect(dplyr::select(q, "cell_ID", "x_index", "y_index"))
+    .ids_arrow(.exact_hits(cand, f$exact))
+}
+
+# The cell_IDs among candidate rows whose point intersects `region`.
+#' @keywords internal
+#' @noRd
+.exact_hits <- function(cand, region) {
+    if (!nrow(cand)) return(character(0L))
+    pts <- terra::vect(as.matrix(cand[, c("x_index", "y_index")]),
+        type = "points")
+    hit <- terra::relate(pts, region, relation = "intersects", pairs = TRUE)
+    cand$cell_ID[sort(unique(hit[, 1L]))]
 }
 
 #' @keywords internal
@@ -392,7 +532,9 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
                 }
                 narrowed$ids
             },
-            crop = {
+            crop = if (.crop_runs_as_filter(step)) {
+                .centroid_crop_ids(gobject, step, spat_unit = spat_unit)
+            } else {
                 got <- .crop_step_ids(gobject, step, carriers)
                 if (is.null(got)) NULL else .ids_arrow(got)
             },
@@ -584,7 +726,7 @@ setMethod("resolveRecipe",
         x <- .apply_space_to_subobj(x, space)
         for (step in if (is.null(view)) list() else view@steps) {
             if (!identical(step$type, "crop")) next
-            y <- GiottoClass::project_region(step$region,
+            y <- GiottoClass::project_region(.crop_region_vect(step$region),
                 from_space = .step_frame(step, spaces), to_space = space)
             x@spatVector <- spatRelate(x@spatVector, y,
                 relation = step$relation)
@@ -608,7 +750,7 @@ setMethod("resolveRecipe",
         }
         for (step in if (is.null(view)) list() else view@steps) {
             if (!identical(step$type, "crop")) next
-            y <- GiottoClass::project_region(step$region,
+            y <- GiottoClass::project_region(.crop_region_vect(step$region),
                 from_space = .step_frame(step, spaces), to_space = NULL)
             x@spatial <- spatRelate(x@spatial, y, relation = step$relation)
         }

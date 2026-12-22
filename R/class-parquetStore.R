@@ -284,8 +284,47 @@ setMethod("initialize", signature("unionParquetStore"), function(.Object, ...) {
 }
 
 ##  parquetGeomStore-specific get/set ####
+# Equal-area radius, written by stores before `max_half_extent`; read only as
+# the fallback pad for those.
 .pgeom_max_poly_radius <- function(x) x@params$max_poly_radius
-`.pgeom_max_poly_radius<-` <- function(x, value) {
-    x@params$max_poly_radius <- value
+
+# c(x, y): the farthest any polygon reaches from its stored centroid
+# (x_index, y_index) along each axis. A bound for any shape, so a centroid
+# filter padded by it keeps every polygon that reaches a region.
+.pgeom_max_half_extent <- function(x) x@params$max_half_extent
+`.pgeom_max_half_extent<-` <- function(x, value) {
+    x@params$max_half_extent <- value
     x
+}
+
+# Per-axis half-extent of polygons from their vertices and the centroids the
+# store writes as x_index / y_index.
+.half_extent_of <- function(sv) {
+    g <- terra::geom(sv)
+    ctrs <- XY(centroids(sv))
+    if (!is.matrix(ctrs)) ctrs <- t(as.matrix(ctrs))
+    i <- g[, "geom"]
+    c(x = max(abs(g[, "x"] - ctrs[i, 1L])),
+        y = max(abs(g[, "y"] - ctrs[i, 2L])))
+}
+
+# The largest half-extent of written chunks, per axis; NULL when none has one.
+.max_half_extent_of <- function(stores) {
+    he <- lapply(stores, .pgeom_max_half_extent)
+    he <- Filter(Negate(is.null), he)
+    if (!length(he)) return(NULL)
+    m <- do.call(rbind, he)
+    c(x = max(m[, 1L]), y = max(m[, 2L]))
+}
+
+# How far a polygon may reach past its centroid, for padding a centroid cull:
+# the larger half-extent, or for a store written before it was recorded the
+# equal-area radius widened by `buf_factor` (not a bound for elongated
+# shapes). NULL when the store records neither.
+.pgeom_reach <- function(x, buf_factor = 0.15) {
+    he <- .pgeom_max_half_extent(x)
+    if (!is.null(he)) return(max(he))
+    r <- .pgeom_max_poly_radius(x)
+    if (is.null(r) || is.na(r) || r <= 0) return(NULL)
+    r * (1 + buf_factor)
 }

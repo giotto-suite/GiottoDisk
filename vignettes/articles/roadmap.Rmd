@@ -345,11 +345,10 @@ design; migrating ops here reduces but does not fix it.
 ADR 0021 settles what a crop means (centroid membership) and that narrowing
 candidates is an optimizer concern. What is left to build, in order:
 
-1. **An internal cull op.** Centroids within the region's bounding box widened
-   by a pad, returning a superset by construction. `spatRelate()` stops calling
-   `crop()` for its pre-cull and uses this instead, with the relation's pad
-   (0 for points tested against a region, cell reach for `intersects`). The
-   repro in ADR 0021 becomes the regression test.
+1. **An internal cull op.** Done: `.centroid_cull()`, which `crop()` and
+   `spatRelate()`'s pre-cull both call, the latter with the relation's pad
+   (none for `within` / `covered_by`, the half-extent otherwise, no cull when
+   the store records none). The repro in ADR 0021 is a regression test.
 2. **A planning pass in `storeRead()`.** Collect every pending spatial
    constraint on the store (crop extents through any pending transform,
    relation boxes with their pads, consumer margins), prune tiles once with
@@ -359,9 +358,9 @@ candidates is an optimizer concern. What is left to build, in order:
 3. **`crop(mode = c("centroid", "intersects", "clip"))`** on stores, all three
    modes going through the same cull. `"clip"` is the expensive one (exact
    intersection in the engine) and replaces "exact polygon masking" below.
-4. **A recorded maximum half-extent** per store, per axis, written next to
-   `max_poly_radius`. Unlike the equal-area radius it is a bound for any shape,
-   so the cull is exact without `poly_buf_factor`. A per-tile copy in the tile
+4. **A recorded maximum half-extent** per store, per axis. Done:
+   `max_half_extent` replaces `max_poly_radius` at write; older stores fall
+   back to the radius for `calculateOverlap()`. A per-tile copy in the tile
    plan's metadata only if outlier polygons appear.
 5. **Half-open tile assignment.** `getBoundedData()` is inclusive on every
    side, so a centroid on a shared tile edge is written into both tiles. Rare

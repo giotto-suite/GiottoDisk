@@ -285,11 +285,13 @@
       min(corners[, 2L]), max(corners[, 2L]))
 }
 
-# Build a compound R call expressing the interior of a convex parallelogram
-# as 4 half-plane inequalities on x_index and y_index.
-# corners: 4x2 numeric matrix of (x, y) polygon corners in order.
-# Returns: a1*x_index + b1*y_index >= c1 & ... (4 conditions)
-.affine_halfplane_expr <- function(corners) {
+# Build a compound R call expressing the interior of a convex polygon as one
+# half-plane inequality per edge on columns `x` and `y`.
+# corners: nx2 numeric matrix of (x, y) polygon corners in order.
+# Returns: a1*x + b1*y >= c1 & ... (n conditions)
+.affine_halfplane_expr <- function(corners, x = "x_index", y = "y_index") {
+    xcol <- x
+    ycol <- y
     # Ensure CCW winding via signed area (shoelace formula)
     x <- corners[, 1L]
     y <- corners[, 2L]
@@ -309,8 +311,8 @@
         c_val <- nx * p1[1L] + ny * p1[2L]
         conditions[[i]] <- call(">=",
             call("+",
-                call("*", nx, as.name("x_index")),
-                call("*", ny, as.name("y_index"))
+                call("*", nx, as.name(xcol)),
+                call("*", ny, as.name(ycol))
             ),
             c_val
         )

@@ -76,6 +76,25 @@ NULL
     result
 }
 
+# How far to pad the combined AABB, c(x, y), before culling by centroid. A
+# polygon within (or covered by) a region has its centroid inside the
+# region's box, so those relations need none. For the rest a polygon reaches
+# its region from up to its half-extent away; under a pending transform that
+# reach is stretched by the transform's largest scale. NULL: the store
+# records no half-extent (the equal-area radius is no bound), so no cull.
+.spatrelate_cull_pad <- function(store, ops) {
+    rels <- unlist(lapply(ops, function(op) {
+        if (identical(op$type, "spat_relate") && !is.null(op$y_wkt) &&
+            op$relation %in% .AABB_MONOTONE_RELATIONS) op$relation
+    }))
+    if (all(rels %in% c("within", "covered_by"))) return(c(0, 0))
+    he <- .pgeom_max_half_extent(store)
+    if (is.null(he)) return(NULL)
+    aff <- .pgeom_pending_transform(store)
+    if (is.null(aff)) return(unname(he))
+    rep(max(he) * max(svd(.aff_linear_2d(aff))$d), 2L)
+}
+
 # SedonaDB SQL for the query geometry of a spat_relate. SedonaDB requires both
 # sides of a predicate to share a CRS. The query geometry takes the CRS of the
 # store's `geom` column -- the planar frame the base view sets on a store
@@ -371,29 +390,26 @@ setMethod(
     # `.pstore_lazy_fields` returns NULL and the underlying SELECT is `*`.
     if (.hasSlot(trim_store, "fields")) trim_store@fields <- NULL
 
-    # adr/0021: a pre-cull must return a superset of the relation's answer.
-    # crop() is centroid membership, so for "intersects" this drops polygons
-    # whose centroid lies outside the region's bbox (known bug, roadmap
-    # "Read planning"). Do not narrow candidates with a semantic op.
-    #
-    # AABB pre-cull: combine the AABBs of every monotone spat_relate op
-    # in @ops into a single intersection extent and apply via crop().
-    # crop() composes with the store's existing @crop (intersection),
-    # narrows @tile_filter so excluded tiles are never opened, and
-    # injects a half-plane filter when a transform is pending.
-    #
-    # Only applied at the FIRST spat_relate evaluation (no prior
-    # id_filter from an earlier spat_relate cache). Subsequent
-    # spat_relate ops already inherit the AABB-pruned row set via the
-    # prior id_filter on trim_store, so re-applying crop on a tight
-    # live extent can produce a degenerate empty intersection.
-    # `disjoint` ops and the store-store form contribute no bbox.
+    # AABB pre-cull: intersect the AABBs of every monotone spat_relate op in
+    # @ops and apply it as a centroid cull, once, at the FIRST spat_relate (later
+    # ones inherit the pruned rows through the prior id_filter; re-cropping
+    # a tight live extent can produce a degenerate empty intersection).
+    # The cull narrows @tile_filter, injects a half-plane filter under a
+    # pending transform, and selects by centroid. adr/0021: a pre-cull must
+    # be a superset, so the box is padded by how far a polygon reaches past
+    # its centroid (`.spatrelate_cull_pad()`), or the cull is skipped when
+    # the store cannot say.
     has_prior_idfilter <- any(vapply(prior_ops,
         function(o) identical(o$type, "id_filter"), logical(1L)))
     if (!has_prior_idfilter) {
         combined_ext <- .combined_spatrelate_aabb(store@ops)
-        if (!is.null(combined_ext)) {
-            trim_store <- crop(trim_store, combined_ext)
+        pad <- if (!is.null(combined_ext)) {
+            .spatrelate_cull_pad(store, store@ops)
+        }
+        if (!is.null(pad)) {
+            e <- .ext_to_num_vec(combined_ext) + c(-1, 1, 0, 0) * pad[[1L]] +
+                c(0, 0, -1, 1) * pad[[2L]]
+            trim_store <- .centroid_cull(trim_store, ext(e))
         }
     }
 
