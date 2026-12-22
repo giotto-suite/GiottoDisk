@@ -157,7 +157,7 @@ test_that(".find_store_with_cols: prefers cellMeta over spatLocs when both have 
         geom = c("x", "y"), crs = ""
     )
     ps <- parquetGeomStore() |> storeWrite(sv)
-    new("giottoPolygon", spatVector = ps, name = "cell")
+    new("wkbPolygon", geometry = ps, name = "cell")
 }
 
 # A gobject whose polygon source IS the backed store, which is what a
@@ -221,7 +221,7 @@ test_that("resolveKeep: the arrow form is a lazy plan, vector a promise", {
     g2 <- .mk_backed_poly_gobject(10L)
     k2 <- GiottoClass::resolveKeep(parquetCoordinator(), g2, v)
     gp2 <- GiottoClass::getPolygonInfo(g2, return_giottoPolygon = TRUE)
-    unlink(storePaths(gp2@spatVector), recursive = TRUE)
+    unlink(storePaths(gp2@geometry), recursive = TRUE)
     expect_error(k2$vector)
 })
 
@@ -345,7 +345,7 @@ test_that("resolve: a crop reduces to an id_filter on a non-geom target", {
 test_that("GiottoClass::resolveRecipe(giottoPolygon): keep = NULL returns it unchanged", {
     gp <- .mk_backed_geom_polygon()
     out <- GiottoClass::resolveRecipe(gp, parquetCoordinator())
-    expect_identical(out@spatVector, gp@spatVector)
+    expect_identical(out@geometry, gp@geometry)
 })
 
 test_that("GiottoClass::resolveRecipe(giottoPolygon): a filter on its own attributes narrows it", {
@@ -354,8 +354,8 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): a filter on its own attrib
     g  <- .mk_backed_poly_gobject(10L)
     gp <- GiottoClass::getPolygonInfo(g, return_giottoPolygon = TRUE)
     out <- .rk(gp, g, .mk_view(.vfilter(region == "tumor")))
-    expect_identical(.op_types(out@spatVector), "id_filter")
-    res <- storeRead(out@spatVector, output = "tibble",
+    expect_identical(.op_types(out@geometry), "id_filter")
+    res <- storeRead(out@geometry, output = "tibble",
         fields = c("poly_ID", "region"))
     expect_setequal(res$poly_ID, paste0("c", c(1, 3, 5, 7, 9)))
 })
@@ -366,14 +366,14 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): a cellMeta filter queues i
     cmeta <- GiottoClass::getCellMetadata(g, output = "data.table")
     ps <- parquetStore() |> storeWrite(data.table::data.table(
         poly_ID = cmeta$cell_ID, score = seq_len(nrow(cmeta))))
-    gp <- new("giottoPolygon", spatVector = ps, name = "cell")
+    gp <- new("wkbPolygon", geometry = ps, name = "cell")
 
     out <- .rk(gp, g, .mk_view(.vfilter(leiden_clus == 1)))
-    id_op <- out@spatVector@ops[[1L]]
+    id_op <- out@geometry@ops[[1L]]
     expect_identical(id_op$type, "id_filter")
     expect_named(id_op$by, "poly_ID")
     expect_identical(unname(id_op$by), "cell_ID")
-    res <- storeRead(out@spatVector, output = "tibble")
+    res <- storeRead(out@geometry, output = "tibble")
     expect_setequal(res$poly_ID, cmeta$cell_ID[cmeta$leiden_clus == 1])
 })
 
@@ -385,8 +385,8 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): geom = 'poly' crop narrows
     g  <- .mk_backed_poly_gobject(10L)
     gp <- GiottoClass::getPolygonInfo(g, return_giottoPolygon = TRUE)
     out <- .rk(gp, g, .mk_view(.vcrop(c(2.5, 6.5, 2.5, 6.5), geom = "poly")))
-    expect_identical(.op_types(out@spatVector), "id_filter")
-    res <- storeRead(out@spatVector, output = "tibble",
+    expect_identical(.op_types(out@geometry), "id_filter")
+    res <- storeRead(out@geometry, output = "tibble",
         fields = c("poly_ID", "region"))
     expect_setequal(res$poly_ID, c("c3", "c4", "c5", "c6"))
 })
@@ -424,7 +424,7 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): filter + geom crop compose
     v  <- .mk_view(
         .vcrop(c(2.5, 6.5, 2.5, 6.5), geom = "poly"),
         .vfilter(region == "tumor"))
-    res <- storeRead(.rk(gp, g, v)@spatVector, output = "tibble",
+    res <- storeRead(.rk(gp, g, v)@geometry, output = "tibble",
         fields = c("poly_ID", "region"))
     expect_setequal(res$poly_ID, c("c3", "c5"))
 })
@@ -479,7 +479,7 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): space transforms compose i
         .stransform("spatShift", dx = 5, dy = 5),
         .stransform("spin", 30))
     out <- GiottoClass::resolveRecipe(gp, parquetCoordinator(), space = sp)
-    aff <- .pgeom_pending_transform(out@spatVector)
+    aff <- .pgeom_pending_transform(out@geometry)
     expect_s4_class(aff, "affine2d")
     expect_false(isTRUE(all.equal(aff@affine, diag(3L))))
 })
@@ -492,9 +492,9 @@ test_that("GiottoClass::resolveRecipe(giottoPolygon): space + view compose; both
     # `space` is the output frame applied to the returned geometry.
     v  <- .mk_view(.vcrop(c(2.5, 6.5, 2.5, 6.5), geom = "poly"))
     out <- .rk(gp, g, v, space = sp)
-    expect_s4_class(.pgeom_pending_transform(out@spatVector), "affine2d")
-    expect_identical(.op_types(out@spatVector), "id_filter")
-    res <- storeRead(out@spatVector, output = "tibble",
+    expect_s4_class(.pgeom_pending_transform(out@geometry), "affine2d")
+    expect_identical(.op_types(out@geometry), "id_filter")
+    res <- storeRead(out@geometry, output = "tibble",
         fields = c("poly_ID", "region"))
     expect_setequal(res$poly_ID, c("c3", "c4", "c5", "c6"))
 })
@@ -527,7 +527,7 @@ test_that(".apply_space_to_subobj: multi-step recipe composes via accumulating m
         .stransform("spatShift", dx = 1, dy = 0),
         .stransform("spatShift", dx = 0, dy = 1),
         .stransform("spatShift", dx = 2, dy = 2))
-    aff <- .pgeom_pending_transform(.apply_space_to_subobj(gp, sp)@spatVector)
+    aff <- .pgeom_pending_transform(.apply_space_to_subobj(gp, sp)@geometry)
     expect_s4_class(aff, "affine2d")
     # net translation (3, 3), at [1,3] (x-shift) and [2,3] (y-shift)
     expect_equal(aff@affine[1L, 3L], 3)

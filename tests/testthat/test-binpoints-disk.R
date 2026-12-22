@@ -201,8 +201,7 @@ test_that("area bins on disk match memory in every engine, ties included", {
     expect_gt(length(tied), 0L)
     expect_true(all(tied == "a"))
     g <- .q(GiottoClass::setPolygonInfo(g, gp))
-    sp <- GiottoClass::getPolygonInfo(g, name = "cell",
-        return_giottoPolygon = TRUE)[]
+    sp <- GiottoClass::getPolygonInfo(g, name = "cell")
     key <- function(d) as.list(data.table::setorder(
         data.table::as.data.table(d), bin_ID, poly_ID))
     engines <- c("terra", "duckdb",

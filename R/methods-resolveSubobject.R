@@ -96,11 +96,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         return_giottoPolygon = TRUE, verbose = FALSE),
         error = function(e) NULL)
     if (inherits(gp, "giottoPolygon")) {
-        sv <- gp@spatVector
-        src <- if (inherits(sv, "SpatVector")) {
-            data.table::as.data.table(terra::values(sv))
-        } else sv
-        hit <- .check(src, "poly_ID")
+        hit <- .check(gp[], "poly_ID")
         if (!is.null(hit)) return(hit)
     }
 
@@ -262,7 +258,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
 }
 
 # The polygon source for a `geom = "poly"` crop, in the predicate frame, as
-# a giottoPolygon so a backed `@spatVector` brings its own engines. On a
+# a giottoPolygon so a backed `@geometry` brings its own engines. On a
 # multi, poly_IDs are prefixed to match the joint vocabulary.
 #' @keywords internal
 #' @noRd
@@ -283,7 +279,7 @@ setMethod("defaultViewCoordinator", signature(source = "gsource"),
         if (is.null(gp)) return(NULL)
         # only the geometry is read for a crop; a backed one is prefixed
         # lazily, as it is read
-        gp@spatVector <- GiottoClass::remapIDs(gp, gp@spatVector,
+        gp@geometry <- GiottoClass::remapIDs(gp, gp@geometry,
             namespace = nm)
         gp@unique_ID_cache <- spatIDs(gp, use_cache = FALSE)
         gp
@@ -480,8 +476,10 @@ setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
     # handle from `space[<child>]` -- presents.
     steps <- space[[NA_character_]]
     if (length(steps) == 0L) return(subobj)
-    backed_geom <- .hasSlot(subobj, "spatVector") &&
-        inherits(subobj@spatVector, "parquetBase")
+    # polygons hold their geometry in @geometry, points in @spatVector
+    geom_slot <- if (.hasSlot(subobj, "geometry")) "geometry" else "spatVector"
+    backed_geom <- .hasSlot(subobj, geom_slot) &&
+        inherits(methods::slot(subobj, geom_slot), "parquetBase")
     for (step in steps) {
         args <- step$args
         if (backed_geom) {
@@ -494,8 +492,8 @@ setMethod("resolveKeep", signature(coordinator = "parquetCoordinator"),
                 }
                 args$y <- affine(args$y)
             }
-            subobj@spatVector <- do.call(step$op,
-                c(list(x = subobj@spatVector), args))
+            methods::slot(subobj, geom_slot) <- do.call(step$op,
+                c(list(x = methods::slot(subobj, geom_slot)), args))
         } else {
             subobj <- do.call(step$op, c(list(x = subobj), args))
         }
@@ -564,9 +562,9 @@ setMethod("resolveRecipe",
 setMethod("resolveRecipe",
     signature(x = "giottoPolygon", coordinator = "parquetCoordinator"),
     function(x, coordinator, keep = NULL, space = NULL, view = NULL, ...) {
-        if (!inherits(x@spatVector, "parquetBase")) return(callNextMethod())
+        if (!inherits(x@geometry, "parquetBase")) return(callNextMethod())
         x <- .apply_space_to_subobj(x, space)
-        x@spatVector <- .queue_keep(x@spatVector, keep,
+        x@geometry <- .queue_keep(x@geometry, keep,
             by = c(poly_ID = "cell_ID"))
         x
     }

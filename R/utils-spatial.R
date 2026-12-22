@@ -177,11 +177,11 @@
     x_geom <- x[, geom_cols, with = FALSE]
     x_meta <- x[, meta_cols, with = FALSE]
 
-    x_sv <- GiottoClass::createGiottoPolygon(x_geom,
+    x_sv <- GiottoClass::as.terra(GiottoClass::createGiottoPolygon(x_geom,
         part_col = part_col,
         calc_centroids = FALSE,
         ...
-    )[] # drop to spatvector
+    ))
 
     # createGiottoPolygon may drop polygons (degenerate geometries under
     # make_valid, option `giotto.make_valid`; degenerate parts, etc.) —

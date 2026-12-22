@@ -68,7 +68,8 @@ make_multipart_sv <- function() {
         x = c(0, 1, 1, 0, 2, 3, 3, 2, 10, 11, 11, 10),
         y = c(0, 0, 1, 1, 0, 0, 1, 1, 0, 0, 1, 1)
     )
-    GiottoClass::createGiottoPolygon(dt, part_col = "part", verbose = FALSE)[]
+    as.terra(GiottoClass::createGiottoPolygon(dt, part_col = "part",
+        verbose = FALSE))
 }
 
 # Vertex-level polygon data: cell_id="c1" has 2 parts (label_id 1, 2),

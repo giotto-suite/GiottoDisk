@@ -17,11 +17,11 @@ Default \code{"poly_ID"}.}
 \item{...}{unused}
 }
 \value{
-\code{giottoPolygon}
+\code{wkbPolygon}
 }
 \description{
 Create a \link[GiottoClass:giottoPolygon]{GiottoClass::giottoPolygon} object from a \code{parquetGeomBase}
-store. The store is kept in the \code{spatVector} slot -- nothing is
+store. The store is kept in the \code{geometry} slot -- nothing is
 materialized. The \code{unique_ID_cache} is populated via a single Arrow
 \code{DISTINCT} query at construction time.
 }

@@ -118,3 +118,35 @@ test_that("spatial locations saved as sdimx / sdimy load renamed", {
     expect_equal(sl[match(locs$cell_ID, cell_ID), .(x_index, y_index)],
         locs[, .(x_index, y_index)], ignore_attr = TRUE)
 })
+
+test_that("disk-backed polygons saved as giottoPolygon load as wkbPolygon", {
+    rlang::local_options(giotto.use_conda = FALSE, giotto.verbose = FALSE)
+    proj <- tempfile("snap_old_poly_")
+    on.exit(unlink(proj, recursive = TRUE), add = TRUE)
+    n <- 5L
+    sq <- sprintf("POLYGON ((%1$d %2$d, %3$d %2$d, %3$d %4$d, %1$d %4$d, %1$d %2$d))",
+        seq_len(n) * 10L, 0L, seq_len(n) * 10L + 5L, 5L)
+    pv <- terra::vect(sq)
+    pv$poly_ID <- paste0("c", seq_len(n))
+    m <- matrix(1, 2L, n, dimnames = list(c("g1", "g2"), pv$poly_ID))
+    g <- GiottoClass::createGiottoObject(expression = m, backend = proj)
+    g <- GiottoClass::setPolygonInfo(g,
+        GiottoClass::createGiottoPolygon(pv, name = "cell", verbose = FALSE),
+        verbose = FALSE)
+    g <- suppressMessages(GiottoClass::saveGiotto(g, name = "old"))
+
+    # rewrite the snapshot as GiottoClass < 0.9.2 left it
+    f <- .snap_file(proj, "old")
+    old <- readRDS(f)
+    old@spatial_info$cell <- .as_legacy_gpoly(old@spatial_info$cell)
+    old@versions$gclass <- package_version("0.9.1")
+    saveRDS(old, f)
+
+    g2 <- suppressMessages(GiottoClass::loadGiotto(proj, name = "old"))
+    gp <- GiottoClass::getPolygonInfo(g2, return_giottoPolygon = TRUE)
+    expect_s4_class(gp, "wkbPolygon")
+    expect_s4_class(gp@geometry, "parquetGeomBase")
+    expect_setequal(GiottoClass::spatIDs(gp, use_cache = FALSE), pv$poly_ID)
+    expect_equal(sort(suppressWarnings(terra::expanse(as.terra(gp@geometry)))),
+        rep(25, n))
+})

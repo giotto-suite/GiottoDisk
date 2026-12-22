@@ -277,12 +277,12 @@ test_that("snapshots saved before GiottoClass 0.8.0 keep pending transforms", {
     old@post_ops[[1L]]$affine2d@affine <- m
 
     g <- GiottoClass::giotto()
-    g@spatial_info <- list(cell = createGiottoPolygon(old,
-        poly_ID_colname = "cell_ID"))
+    g@spatial_info <- list(cell = .as_legacy_gpoly(createGiottoPolygon(old,
+        poly_ID_colname = "cell_ID")))
     g@versions$gclass <- package_version("0.7.31")
     g <- .update_store_affine_layout(g)
-    expect_equal(.pgeom_pending_transform(g@spatial_info$cell@spatVector)@affine,
-        aff@affine)
+    expect_equal(.pgeom_pending_transform(
+        attr(g@spatial_info$cell, "spatVector"))@affine, aff@affine)
 
     # current objects are left alone
     g@versions$gclass <- package_version("0.8.0")

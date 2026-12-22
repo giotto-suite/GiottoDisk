@@ -13,7 +13,7 @@ skip_if_no_carrier <- function() {
     src <- suppressMessages(gDirSource(withr::local_tempdir(
         .local_envir = parent.frame(2L))))
     p <- GiottoClass::getPolygonInfo(g, "z0", return_giottoPolygon = TRUE)
-    p@spatVector <- sourceWrite(src, p[])
+    p[] <- sourceWrite(src, as.terra(p))
     g <- GiottoClass::setPolygonInfo(g, p, verbose = FALSE,
         initialize = FALSE)
     g@source <- src

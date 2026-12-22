@@ -21,3 +21,14 @@
     saveRDS(obj, f)
     invisible(f)
 }
+
+# `gp` as GiottoClass < 0.9.2 saved it: the then concrete `giottoPolygon`
+# class, its geometry in `spatVector`, NULL slots as R serializes them
+.as_legacy_gpoly <- function(gp) {
+    x <- gp
+    attr(x, "spatVector") <- gp@geometry
+    attr(x, "spatVectorCentroids") <- as.name("\001NULL\001")
+    attr(x, "geometry") <- NULL
+    attr(x, "class") <- structure("giottoPolygon", package = "GiottoClass")
+    x
+}

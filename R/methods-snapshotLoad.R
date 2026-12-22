@@ -134,10 +134,13 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
     if (is.null(v) || v >= "0.8.0") return(gobject)
     for (sl in c("spatial_info", "feat_info")) {
         for (nm in names(methods::slot(gobject, sl))) {
-            sv <- methods::slot(gobject, sl)[[nm]]@spatVector
+            # a polygon saved before 0.8.0 is the pre-0.9.2 class, which
+            # GiottoClass converts later: its store is still `spatVector`
+            obj <- methods::slot(gobject, sl)[[nm]]
+            sv <- attr(obj, "spatVector")
             if (!inherits(sv, "parquetBase")) next
-            methods::slot(gobject, sl)[[nm]]@spatVector <-
-                .store_affine_from_post(sv)
+            attr(obj, "spatVector") <- .store_affine_from_post(sv)
+            methods::slot(gobject, sl)[[nm]] <- obj
         }
     }
     gobject
