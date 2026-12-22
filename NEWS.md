@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.23
+
+## changes
+- Disk-backed polygons are `wkbPolygon` objects that keep their geometry store in `@geometry`, following GiottoClass 0.9.2 (now required). Projects saved earlier load with their polygon stores in place.
+
 # GiottoDisk 0.0.0.22
 
 ## changes

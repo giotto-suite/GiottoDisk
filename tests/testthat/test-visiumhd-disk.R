@@ -120,7 +120,7 @@ for (src in names(.vhd_sources)) local({
             pm <- GiottoClass::getPolygonInfo(gm, nm, return_giottoPolygon = TRUE)
             expect_s4_class(pd[], "parquetGeomStore")
             sv <- as.terra(pd[])
-            am <- stats::setNames(suppressWarnings(terra::expanse(pm[])),
+            am <- stats::setNames(suppressWarnings(terra::expanse(as.terra(pm))),
                                   pm$poly_ID)
             expect_setequal(sv$poly_ID, names(am))
             expect_equal(suppressWarnings(terra::expanse(sv)),

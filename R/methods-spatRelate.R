@@ -228,6 +228,7 @@ setMethod(
 )
 
 # Unwrap giottoPolygon / giottoPoints (inner is SpatVector or parquetGeomStore) ####
+# An in-memory giottoPolygon holds a WKB table, so it is handed on as terra.
 
 #' @rdname spatRelate
 #' @export
@@ -235,7 +236,9 @@ setMethod(
     "spatRelate",
     signature(x = "parquetGeomBase", y = "giottoPolygon"),
     function(x, y, relation = "intersects", ...) {
-        spatRelate(x, y[], relation = relation, ...)
+        g <- y[]
+        if (!inherits(g, "dataStore")) g <- as.terra(y)
+        spatRelate(x, g, relation = relation, ...)
     }
 )
 

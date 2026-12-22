@@ -176,7 +176,7 @@ setMethod("geomtype", signature("parquetGeomBase"), function(x) {
 # * spatIDs / featIDs ####
 # ID extraction is the carrier's own job. GiottoClass's
 # `spatIDs(giottoPolygon)` / `featIDs(giottoPoints)` delegate here when
-# `@spatVector` holds a store.
+# the geometry is a store.
 #
 # Both go through `.collect_ids()`, the same helper `createGiottoPolygon`
 # / `createGiottoPoints` use to seed `unique_ID_cache`. It selects on the

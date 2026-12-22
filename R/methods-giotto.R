@@ -7,7 +7,7 @@ NULL
 #' @title Create a giottoPolygon from a Parquet Geometry Store
 #' @description
 #' Create a [GiottoClass::giottoPolygon] object from a `parquetGeomBase`
-#' store. The store is kept in the `spatVector` slot -- nothing is
+#' store. The store is kept in the `geometry` slot -- nothing is
 #' materialized. The `unique_ID_cache` is populated via a single Arrow
 #' `DISTINCT` query at construction time.
 #' @param x `parquetGeomBase` store (polygons)
@@ -15,17 +15,16 @@ NULL
 #' @param poly_ID_colname `character`. Column in `x` containing polygon IDs.
 #'   Default `"poly_ID"`.
 #' @param ... unused
-#' @returns `giottoPolygon`
+#' @returns `wkbPolygon`
 #' @export
 setMethod("createGiottoPolygon", signature("parquetGeomBase"),
     function(x, name = "cell", poly_ID_colname = "poly_ID", ...) {
     poly_ids <- .collect_ids(x, poly_ID_colname)
-    new("giottoPolygon",
-        name                = name,
-        spatVector          = x,
-        spatVectorCentroids = NULL,
-        overlaps            = NULL,
-        unique_ID_cache     = poly_ids
+    new("wkbPolygon",
+        name            = name,
+        geometry        = x,
+        overlaps        = NULL,
+        unique_ID_cache = poly_ids
     )
 })
 

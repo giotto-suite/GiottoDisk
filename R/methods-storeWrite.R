@@ -250,7 +250,7 @@ setMethod(
                 fmt = split_geom_fmt,
                 previous_id = split_geom_sourcename
             )
-            data <- gpoly[]
+            data <- as.terra(gpoly)
             meta <- data.table::as.data.table(terra::values(data))
         }
 

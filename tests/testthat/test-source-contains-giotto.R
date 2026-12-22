@@ -33,7 +33,7 @@ describe("sourceContains(gDirSource, giotto)", {
         on.exit(unlink(td, recursive = TRUE), add = TRUE)
         src <- suppressMessages(gDirSource(td))
         gp <- .contains_polys()
-        gp@spatVector <- suppressMessages(storeWrite(parquetGeomStore(), gp[]))
+        gp[] <- suppressMessages(storeWrite(parquetGeomStore(), as.terra(gp)))
         pts <- .contains_points()
         pts@spatVector <- suppressMessages(storeWrite(parquetGeomStore(), pts[]))
         g <- .contains_object(src, list(gp, pts))
