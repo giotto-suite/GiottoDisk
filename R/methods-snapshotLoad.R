@@ -13,7 +13,8 @@
 #' @param ... additional params to pass (none implemented)
 #' @returns `giotto` object (possibly with additional downstream load
 #'   steps needed), with `@versions$snapshot` set to the loaded snapshot's
-#'   tag
+#'   tag. A `giottoMulti` snapshot's samples are read from their own
+#'   snapshots (see [snapshotSave()]).
 NULL
 
 #' @rdname snapshotLoad
@@ -50,15 +51,7 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
         stop(.snapshot_name_not_found_msg(name, available), call. = FALSE)
     }
 
-    gobject <- .load_serialized(snap$file, load_params = load_params)
-    gobject <- .drop_legacy_overlaps(gobject)
-    gobject <- .update_store_affine_layout(gobject)
-    gobject <- .update_edge_node_ids(gobject)
-    # the snapshot it came from, which the next save records as its parent
-    if (methods::is(gobject, "giotto") || methods::is(gobject, "giottoMulti")) {
-        .gdsrc_obj_snapshot(gobject) <- basename(dirname(snap$file))
-    }
-    return(gobject)
+    return(.snapshot_read(snap$file, load_params = load_params))
     
     # to be completed by GiottoClass::loadGiotto
     # - image reconnection
@@ -68,6 +61,42 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
 })
 
 # internals ####
+
+# The object in snapshot file `file`, brought up to date, with the snapshot
+# it came from recorded, which the next save records as its parent
+.snapshot_read <- function(file, load_params = list()) {
+    gobject <- .load_serialized(file, load_params = load_params)
+    gobject <- .drop_legacy_overlaps(gobject)
+    gobject <- .update_store_affine_layout(gobject)
+    gobject <- .update_edge_node_ids(gobject)
+    if (methods::is(gobject, "giotto") || methods::is(gobject, "giottoMulti")) {
+        .gdsrc_obj_snapshot(gobject) <- basename(dirname(file))
+    }
+    .gm_restore_samples(gobject, load_params)
+}
+
+# A multi saved without its samples (.gm_strip_samples) gets them back from
+# their own snapshots, by tag, in their original order. Put straight into
+# the slot: the multi was saved consistent with them, so nothing is rebuilt.
+.gm_restore_samples <- function(x, load_params = list()) {
+    rec <- attr(x, "gdsrc_samples", exact = TRUE)
+    if (is.null(rec)) return(x)
+    attr(x, "gdsrc_samples") <- NULL
+    objects <- x@objects
+    for (nm in names(rec$snapshots)) {
+        s <- rec$snapshots[[nm]]
+        dir <- file.path(.gdsrc_giottosave_dir(s$source@path), s$tag)
+        f <- .gdsrc_snapshot_objfiles(dir)
+        if (!length(f)) {
+            stop(sprintf(paste0("[snapshotLoad] sample '%s' of this ",
+                "giottoMulti is saved as snapshot '%s', which is missing or ",
+                "was deleted:\n  %s"), nm, s$tag, dir), call. = FALSE)
+        }
+        objects[[nm]] <- .snapshot_read(f[[1L]], load_params = load_params)
+    }
+    x@objects <- objects[rec$order]
+    x
+}
 
 # Build a "no snapshot named X" error message, with fuzzy suggestions when
 # `name` is close to one of the available snapshot names. Uses base::adist
@@ -217,8 +246,9 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
     read_fun <- switch(fext,
         "rds" = readRDS,
         "qs2" = {
-            package_check("qs2", repository = "CRAN")
-            get("qs_read", asNamespace("qs2"))
+            load_params$nthreads <- load_params$nthreads %||%
+                .snapshot_threads()
+            qs2::qs_read
         }
     )
 

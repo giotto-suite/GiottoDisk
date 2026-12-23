@@ -91,14 +91,14 @@ describe("snapshotSave", {
         GiottoData::loadGiottoMini("visium", verbose = FALSE)
     )
 
-    it("writes a folder holding gobject.RDS and tags with its name", {
+    it("writes a folder holding gobject.qs2 and tags with its name", {
         x <- .layout_src()
         on.exit(unlink(x$td, recursive = TRUE), add = TRUE)
         g <- g0
         g@source <- x$src
         snapshotSave(x$src, g, name = "snap", verbose = FALSE)
         f <- .snap_file(x$td, "snap")
-        expect_identical(basename(f), "gobject.RDS")
+        expect_identical(basename(f), "gobject.qs2")
         expect_identical(dirname(dirname(f)), .snap_gsdir(x$td))
     })
 

@@ -5,7 +5,9 @@
 #' @param src `gsource` object. Used to provide default save locations
 #' and save formats for a managed Giotto backend.
 #' @param x `giotto` object to write
-#' @param method `character`, `"rds"` (default) or `"qs2"`.
+#' @param method `character`, `"qs2"` (default) or `"rds"`. `qs2` writes and
+#'   reads several times faster, on `getOption("giottodisk.snapshot_threads")`
+#'   threads (by default up to 8).
 #' @param method_params `list` (optional) list of additional named params for
 #'   save method.
 #' @param overwrite `logical` (default = FALSE). Whether to overwrite if a
@@ -33,6 +35,13 @@
 #'   save records this one as its parent. Save as `g <- snapshotSave(src,
 #'   g)`. `snapshotSave(gDirSource, giottoMulti)` captures each child's so the
 #'   multi-level object sees post-adoption file handles.
+#' @section giottoMulti:
+#'   Each sample with a source is saved as its own snapshot,
+#'   `<name>_<sample>`, in its own project, and the multi's snapshot holds the
+#'   multi without those samples; [snapshotLoad()] reads them back from their
+#'   snapshots. A sample held in memory stays in the multi's snapshot.
+#'   [snapshotDelete()] on the multi deletes its sample snapshots, and refuses
+#'   to delete a sample snapshot that a multi in the same project still holds.
 NULL
 
 #' @rdname snapshotSave
@@ -41,7 +50,7 @@ NULL
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("rds", "qs2"),
+    method = c("qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -140,7 +149,7 @@ setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("rds", "qs2"),
+    method = c("qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -241,13 +250,14 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     .gdsrc_json_add_tags(src@path, uid = intersect(uids, manifest$uid),
         tag = tag)
 
-    # Write the multi-level .rds. Children are embedded with their
-    # (post-adoption) file handles; loading the multi .rds reconstitutes
-    # the whole federation without needing a separate manifest.
+    # Write the multi without the children saved above: each is in its own
+    # snapshot, which snapshotLoad() reads back by tag. Sidecars still
+    # describe the whole multi.
     vmsg(.v = verbose, "[GiottoDisk] writing multi snapshot")
     .gdsrc_obj_snapshot(x) <- tag
     .ss_gdsrc_write_snapshot(x, gsdir = gsdir, tag = tag,
-        method = method, method_params = method_params, info = info
+        method = method, method_params = method_params, info = info,
+        stored = .gm_strip_samples(x, members)
     )
 
     # an overwrite: older snapshots of this name go once this one is in place
@@ -674,13 +684,15 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 }
 
 # staged inside giottosave/ so the final rename stays on one filesystem
+# `stored` is what the object file holds, when not `x` itself (a multi
+# without its separately saved samples); sidecars always describe `x`.
 .ss_gdsrc_write_snapshot <- function(x, gsdir, tag, method, method_params,
-    info) {
+    info, stored = x) {
     stage <- file.path(gsdir, paste0(".staging_", tag))
     dir.create(stage)
     on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
 
-    .save_serialized(x, file.path(stage, .gdsrc_snapshot_objfile(method)),
+    .save_serialized(stored, file.path(stage, .gdsrc_snapshot_objfile(method)),
         method, method_params
     )
     .ss_gdsrc_write_sidecars(x, stage)
@@ -689,6 +701,22 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         stop("[snapshotSave] save failed\n", call. = FALSE)
     }
     invisible(file.path(gsdir, tag))
+}
+
+# The multi as its snapshot file holds it: the samples saved as their own
+# snapshots (`members`, sample name to tag) are left out, and recorded with
+# their sources and the sample order so snapshotLoad() can read them back.
+# A sample held in memory has no snapshot and stays.
+.gm_strip_samples <- function(x, members) {
+    saved <- names(members)
+    if (!length(saved)) return(x)
+    attr(x, "gdsrc_samples") <- list(
+        order = names(x@objects),
+        snapshots = lapply(stats::setNames(saved, saved), function(nm) list(
+            tag = members[[nm]], source = x@objects[[nm]]@source))
+    )
+    x@objects <- x@objects[setdiff(names(x@objects), saved)]
+    x
 }
 
 # every snapshot of `name` other than `keep`, deleted the way
@@ -714,17 +742,29 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 
 # Save method, lower-cased. The first element is taken so that a caller's
 # unresolved default vector resolves as match.arg() resolves a default.
+# NULL (a caller that left the choice to GiottoDisk): qs2
 .snapshot_method <- function(method) {
+    if (is.null(method)) return("qs2")
     match.arg(tolower(method[1L]), choices = c("rds", "qs2"))
+}
+
+# qs2 threads for snapshot writes and reads, unless the caller passes them
+.snapshot_threads <- function() {
+    n <- getOption("giottodisk.snapshot_threads")
+    if (!is.null(n)) return(as.integer(n))
+    cores <- parallel::detectCores()
+    if (is.na(cores)) return(1L)
+    as.integer(max(1L, min(8L, cores - 1L)))
 }
 
 .save_serialized <- function(x, file, method, method_params = list()) {
     switch(method,
         "rds" = do.call(saveRDS, c(list(object = x, file = file), method_params)),
         "qs2" = {
-            package_check(pkg_name = "qs2", repository = "CRAN")
-            qs_save_fun <- get("qs_save", asNamespace("qs2"))
-            do.call(qs_save_fun, c(list(object = x, file = file), method_params))
+            method_params$nthreads <- method_params$nthreads %||%
+                .snapshot_threads()
+            do.call(qs2::qs_save, c(list(object = x, file = file),
+                method_params))
         }
     )
 }
