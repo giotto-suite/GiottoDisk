@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.26
+
+## bug fixes
+- Renaming a transposed expression store takes names in the order `dimnames()` gives them, rows first, so its rows (cells) and columns (features) get the right names. It applied the first element to features whatever the orientation: an error, or swapped names on a store with as many cells as features.
+
 # GiottoDisk 0.0.0.25
 
 ## changes
