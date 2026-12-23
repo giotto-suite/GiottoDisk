@@ -19,7 +19,7 @@ folder, so a child's link to it would dangle unless every child were rewritten.
 
 Each snapshot folder holds `snapshot.json`, written in the staging folder with
 the object: fixed at save (`schema`, `name`, `tag`, `created`, `creator`,
-`session`, `object`, `parents`) and changeable with `snapshotMetadata()`
+`session`, `object`, `parents`, `members`) and changeable with `snapshotMetadata()`
 (`keep`, `description`, `labels`, `extra`). `snapshotInfo()` lists them without
 loading anything. Deleting a snapshot, or dropping an overwritten one, removes
 only its object file; the folder and its description files stay. A folder
@@ -42,6 +42,9 @@ exactly as before.
   was last loaded from or saved as, which loads and saves set and joins
   combine. A list rather than one tag, so a combined object's first save shows
   the merge; the main line is first. A caller can name them instead.
+- A `giottoMulti` is a new object, not a merge of its samples: its first save
+  has no parents. The sample snapshots its save writes are its `members`,
+  sample name to tag, so a tree can expand a multi into the samples it holds.
 
 ## Alternatives considered
 

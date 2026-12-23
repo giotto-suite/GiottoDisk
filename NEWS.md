@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.27
+
+## changes
+- A `giottoMulti` snapshot records the snapshots of its samples saved with it as `members` in `snapshot.json`, listed by `snapshotInfo()`, apart from the snapshots it was made from (`parents`).
+
 # GiottoDisk 0.0.0.26
 
 ## bug fixes

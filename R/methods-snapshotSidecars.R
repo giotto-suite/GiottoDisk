@@ -113,7 +113,7 @@ setMethod("objHistory", signature("gDirSource"), function(
 # giottosave/<tag>/snapshot.json describes the save rather than the object:
 # who made it, from which save, whether to keep it (adr/0024). Fixed when the
 # save is written: schema, name, tag, created, creator, session, object (the
-# saved object's uid), parents.
+# saved object's uid), parents, members (a multi's sample snapshots).
 # Changeable with snapshotMetadata(): keep, description, labels, extra.
 # Written once when the snapshot is deleted: deleted_at (adr/0025).
 
@@ -150,6 +150,7 @@ setMethod("objHistory", signature("gDirSource"), function(
         if (length(x) == 0L || is.na(x[[1L]])) default else x[[1L]]
     }
     extra <- info$extra
+    members <- unlist(info$members)
     list(
         schema = .GDSRC_INFO_SCHEMA,
         name = scalar(info$name, sub(.GDSRC_SNAPSHOT_DIR, "\\1", tag)),
@@ -160,6 +161,9 @@ setMethod("objHistory", signature("gDirSource"), function(
         session = scalar(info$session, NA_character_),
         object = scalar(info$object, NA_character_),
         parents = as.character(unlist(info$parents)),
+        # a list, so it is written as a JSON object of sample name to tag
+        members = if (length(members)) as.list(members) else
+            structure(list(), names = character()),
         keep = as.logical(scalar(info$keep, TRUE)),
         description = scalar(info$description, ""),
         labels = as.character(unlist(info$labels)),
@@ -217,7 +221,8 @@ setMethod("objHistory", signature("gDirSource"), function(
 #' without loading any of them: who made it ("creator", such as `"user"` or
 #' the package that saved it), the session it came from, which object it saved
 #' (`object`, see [GiottoClass::objUID()]), the snapshots it was made from
-#' (`parents`), whether it is to be kept, a description and labels.
+#' (`parents`), for a `giottoMulti` the snapshots of its samples saved with it
+#' (`members`), whether it is to be kept, a description and labels.
 #' Set those when saving (see [snapshotSave()]) or later with
 #' [snapshotMetadata()].
 #'
@@ -239,7 +244,9 @@ setMethod("objHistory", signature("gDirSource"), function(
 #' @param ... additional params to pass (none implemented)
 #' @returns `data.frame`, one row per snapshot, oldest first: `name`, `tag`,
 #'   `created`, `creator`, `session`, `object`, `parents` (list column of
-#'   tags, the main line first; several where objects were combined), `keep`,
+#'   tags, the main line first; several where objects were combined),
+#'   `members` (list column of tags named by sample; empty but for a
+#'   `giottoMulti`), `keep`,
 #'   `description`, `labels` (list column), `extra` (list column),
 #'   `deleted`, `deleted_at` (when it was deleted; `NA` for a live snapshot
 #'   or one deleted before GiottoDisk recorded the time), and with `sizes`,
@@ -287,11 +294,14 @@ setMethod("snapshotInfo", signature("gDirSource"), function(src, name = NULL,
         stringsAsFactors = FALSE
     )
     out$parents <- lapply(infos, `[[`, "parents")
+    out$members <- lapply(infos, function(i) {
+        vapply(i$members, as.character, "")
+    })
     out$labels <- lapply(infos, `[[`, "labels")
     out$extra <- lapply(infos, `[[`, "extra")
     out <- out[order(out$created), c("name", "tag", "created", "creator",
-        "session", "object", "parents", "keep", "description", "labels",
-        "extra", "deleted", "deleted_at")]
+        "session", "object", "parents", "members", "keep", "description",
+        "labels", "extra", "deleted", "deleted_at")]
     if (sizes) out <- cbind(out, .gdsrc_snapshot_sizes(src@path, out$tag))
     rownames(out) <- NULL
     out

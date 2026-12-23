@@ -31,7 +31,9 @@ carries its tag: until a prune, or through its grace period.}
 \value{
 \code{data.frame}, one row per snapshot, oldest first: \code{name}, \code{tag},
 \code{created}, \code{creator}, \code{session}, \code{object}, \code{parents} (list column of
-tags, the main line first; several where objects were combined), \code{keep},
+tags, the main line first; several where objects were combined),
+\code{members} (list column of tags named by sample; empty but for a
+\code{giottoMulti}), \code{keep},
 \code{description}, \code{labels} (list column), \code{extra} (list column),
 \code{deleted}, \code{deleted_at} (when it was deleted; \code{NA} for a live snapshot
 or one deleted before GiottoDisk recorded the time), and with \code{sizes},
@@ -42,7 +44,8 @@ List a project's snapshots with what each save recorded about itself,
 without loading any of them: who made it ("creator", such as \code{"user"} or
 the package that saved it), the session it came from, which object it saved
 (\code{object}, see \code{\link[GiottoClass:objUID]{GiottoClass::objUID()}}), the snapshots it was made from
-(\code{parents}), whether it is to be kept, a description and labels.
+(\code{parents}), for a \code{giottoMulti} the snapshots of its samples saved with it
+(\code{members}), whether it is to be kept, a description and labels.
 Set those when saving (see \code{\link[=snapshotSave]{snapshotSave()}}) or later with
 \code{\link[=snapshotMetadata]{snapshotMetadata()}}.
 
