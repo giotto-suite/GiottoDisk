@@ -95,6 +95,41 @@ test_that("a giottoMulti snapshot records its samples' snapshots as members", {
 })
 
 
+test_that("a giottoMulti's own networks go to its project, tagged by its snapshot", {
+    td <- tempfile("multi_nets_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    mg <- .mk_test_multi(td)
+    all_ids <- GiottoClass::spatIDs(mg)
+    coords <- matrix(seq_len(2L * length(all_ids)), ncol = 2L,
+        dimnames = list(all_ids, c("Dim.1", "Dim.2")))
+    mg <- GiottoClass::setDimReduction(mg, GiottoClass::createDimObj(
+        coordinates = coords, name = "pca", method = "pca",
+        spat_unit = "cell", feat_type = "rna"), verbose = FALSE)
+    ids <- all_ids[1:40]
+    g <- igraph::graph_from_data_frame(data.frame(from = ids[-40],
+        to = ids[-1], distance = 1, weight = 1), directed = TRUE)
+    nn <- GiottoClass::createNearestNetObj(name = "sNN.joint", network = g,
+        nn_type = "sNN", spat_unit = "cell", feat_type = "rna")
+    mg <- GiottoClass::setNearestNetwork(mg, nn, verbose = FALSE)
+
+    mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
+    net <- mg@nn_network$cell$rna$sNN$sNN.joint@network
+    expect_true(inherits(net, "dataStore"))
+    expect_true(sourceContains(mg@source, net))
+
+    # tagged by the multi snapshot, so a prune keeps it
+    tag <- snapshotInfo(mg@source, name = "snap_v1")$tag
+    reg <- as.data.frame(mg@source)
+    expect_true(tag %in% unlist(reg$giottosave[reg$uid == net@uid]))
+    sourcePrune(mg@source)
+    mg2 <- snapshotLoad(mg@source, name = "snap_v1")
+    back <- GiottoClass::getNearestNetwork(mg2, nn_type = "sNN",
+        name = "sNN.joint", output = "data.table")
+    expect_identical(nrow(back), 39L)
+})
+
+
 test_that("snapshotLoad reconstitutes the giottoMulti with children intact", {
     td <- tempfile("multi_load_"); dir.create(td)
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
