@@ -72,6 +72,29 @@ test_that("a giottoMulti snapshot carries its own manifest and history", {
 })
 
 
+test_that("a giottoMulti snapshot records its samples' snapshots as members", {
+    td <- tempfile("multi_members_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    mg <- .mk_test_multi(td)
+    mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
+    child_tags <- vapply(mg@objects, .gdsrc_obj_snapshot, "")
+    row <- snapshotInfo(mg@source, name = "snap_v1")
+    expect_identical(row$members[[1]], child_tags)
+    expect_length(row$parents[[1]], 0L)
+    expect_identical(child_tags[["s1"]],
+        snapshotInfo(mg@objects$s1@source, name = "snap_v1_s1")$tag)
+
+    # the next save follows the multi's own line; members are the new ones
+    mg <- snapshotSave(mg@source, mg, name = "snap_v2", verbose = FALSE)
+    row2 <- snapshotInfo(mg@source, name = "snap_v2")
+    expect_identical(row2$parents[[1]], row$tag)
+    expect_identical(row2$members[[1]],
+        vapply(mg@objects, .gdsrc_obj_snapshot, ""))
+    expect_false(any(row2$members[[1]] %in% child_tags))
+})
+
+
 test_that("snapshotLoad reconstitutes the giottoMulti with children intact", {
     td <- tempfile("multi_load_"); dir.create(td)
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -107,6 +130,7 @@ test_that("snapshotSave on a multi with in-memory child writes only the multi sn
     snapshotSave(mg@source, mg, verbose = FALSE)
 
     expect_length(.gdsrc_snapshot_names(.snap_gsdir(mg@source@path)), 1L)
+    expect_length(snapshotInfo(mg@source)$members[[1]], 0L)
 
     # No per-child vault created since child has no @source
     expect_false(dir.exists(file.path(td, "only_proj")))

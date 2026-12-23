@@ -30,6 +30,7 @@ describe("snapshotInfo", {
         expect_identical(w$creator, "GiottoLens")
         expect_identical(w$session, "s1")
         expect_identical(w$parents[[1]], t1)
+        expect_length(w$members[[1]], 0L)
         expect_false(w$keep)
         expect_identical(w$labels[[1]], c("qc", "draft"))
         expect_identical(w$extra[[1]]$GiottoLens$step, "cluster")

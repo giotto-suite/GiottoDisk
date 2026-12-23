@@ -191,7 +191,9 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     # own vault are what protect that child's artifacts from sourcePrune;
     # the multi's own .rds re-references those artifacts via embedded
     # file handles. Naming "<multi_name>_<child_name>" makes the
-    # provenance visible in each child's giottosave/ listing.
+    # provenance visible in each child's giottosave/ listing. They are the
+    # multi snapshot's members: what it holds, not what it was made from.
+    members <- structure(character(), names = character())
     for (child_name in names(x@objects)) {
         child <- x@objects[[child_name]]
         if (is.null(child@source)) next
@@ -211,7 +213,9 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
             verbose        = verbose,
             ...
         )
+        members[[child_name]] <- .gdsrc_obj_snapshot(x@objects[[child_name]])
     }
+    info$members <- as.list(members)
 
     # Multi-level adoption — shared-domain expression slots may hold
     # in-memory matrices that need to land in the multi's vault.
