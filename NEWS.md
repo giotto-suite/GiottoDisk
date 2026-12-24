@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.28
+
+## changes
+- Requires GiottoClass 0.8.24, whose verb generics and param families come from GiottoGenerics. Reinstall GiottoDisk after upgrading GiottoClass: its methods are not found until it is rebuilt.
+
 # GiottoDisk 0.0.0.27
 
 ## changes
