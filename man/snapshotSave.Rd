@@ -10,7 +10,7 @@
   src,
   x,
   name = format(Sys.time(), "\%Y\%m\%d_giottosave"),
-  method = c("qs2", "rds"),
+  method = c("auto", "qs2", "rds"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -29,7 +29,7 @@
   src,
   x,
   name = format(Sys.time(), "\%Y\%m\%d_giottosave"),
-  method = c("qs2", "rds"),
+  method = c("auto", "qs2", "rds"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -50,9 +50,10 @@ and save formats for a managed Giotto backend.}
 
 \item{x}{\code{giotto} object to write}
 
-\item{method}{\code{character}, \code{"qs2"} (default) or \code{"rds"}. \code{qs2} writes and
-reads several times faster, on \code{getOption("giottodisk.snapshot_threads")}
-threads (by default up to 8).}
+\item{method}{\code{character}, \code{"auto"} (default), \code{"qs2"} or \code{"rds"}.
+\code{"auto"} writes \code{qs2} when the qs2 package is installed and RDS
+otherwise. \code{qs2} writes and reads several times faster, on
+\code{getOption("giottodisk.snapshot_threads")} threads (by default up to 8).}
 
 \item{method_params}{\code{list} (optional) list of additional named params for
 save method.}

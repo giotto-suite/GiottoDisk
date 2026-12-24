@@ -246,6 +246,7 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
     read_fun <- switch(fext,
         "rds" = readRDS,
         "qs2" = {
+            package_check("qs2", repository = "CRAN")
             load_params$nthreads <- load_params$nthreads %||%
                 .snapshot_threads()
             qs2::qs_read

@@ -5,9 +5,10 @@
 #' @param src `gsource` object. Used to provide default save locations
 #' and save formats for a managed Giotto backend.
 #' @param x `giotto` object to write
-#' @param method `character`, `"qs2"` (default) or `"rds"`. `qs2` writes and
-#'   reads several times faster, on `getOption("giottodisk.snapshot_threads")`
-#'   threads (by default up to 8).
+#' @param method `character`, `"auto"` (default), `"qs2"` or `"rds"`.
+#'   `"auto"` writes `qs2` when the qs2 package is installed and RDS
+#'   otherwise. `qs2` writes and reads several times faster, on
+#'   `getOption("giottodisk.snapshot_threads")` threads (by default up to 8).
 #' @param method_params `list` (optional) list of additional named params for
 #'   save method.
 #' @param overwrite `logical` (default = FALSE). Whether to overwrite if a
@@ -50,7 +51,7 @@ NULL
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("qs2", "rds"),
+    method = c("auto", "qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -149,7 +150,7 @@ setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("qs2", "rds"),
+    method = c("auto", "qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -742,10 +743,13 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 
 # Save method, lower-cased. The first element is taken so that a caller's
 # unresolved default vector resolves as match.arg() resolves a default.
-# NULL (a caller that left the choice to GiottoDisk): qs2
+# "auto", or NULL from a caller that left the choice to GiottoDisk: qs2 when
+# it is installed, else RDS
 .snapshot_method <- function(method) {
-    if (is.null(method)) return("qs2")
-    match.arg(tolower(method[1L]), choices = c("rds", "qs2"))
+    method <- if (is.null(method)) "auto" else tolower(method[1L])
+    method <- match.arg(method, choices = c("auto", "rds", "qs2"))
+    if (method != "auto") return(method)
+    if (requireNamespace("qs2", quietly = TRUE)) "qs2" else "rds"
 }
 
 # qs2 threads for snapshot writes and reads, unless the caller passes them
@@ -761,6 +765,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     switch(method,
         "rds" = do.call(saveRDS, c(list(object = x, file = file), method_params)),
         "qs2" = {
+            package_check(pkg_name = "qs2", repository = "CRAN")
             method_params$nthreads <- method_params$nthreads %||%
                 .snapshot_threads()
             do.call(qs2::qs_save, c(list(object = x, file = file),

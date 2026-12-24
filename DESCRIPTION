@@ -33,7 +33,6 @@ Imports:
     methods,
     nanoarrow,
     parallel,
-    qs2,
     rlang,
     terra,
     tilework
@@ -52,6 +51,7 @@ Suggests:
     HDF5Array,
     hdf5r,
     knitr,
+    qs2,
     rhdf5,
     rmarkdown,
     S4Vectors,
