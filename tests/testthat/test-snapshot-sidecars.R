@@ -32,9 +32,7 @@ test_that("objManifest reads a snapshot without loading it", {
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
 
     g <- .mk_backed_g(td)
-    # the save writes the mini's in-memory networks to the project, so the
-    # snapshot describes the object it returns
-    g <- snapshotSave(g@source, g, name = "snap1", verbose = FALSE)
+    snapshotSave(g@source, g, name = "snap1", verbose = FALSE)
 
     m <- objManifest(g@source, "snap1")
     expect_s3_class(m, "gmanifest")

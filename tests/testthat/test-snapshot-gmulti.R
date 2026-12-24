@@ -111,7 +111,10 @@ test_that("a giottoMulti's own networks go to its project, tagged by its snapsho
         to = ids[-1], distance = 1, weight = 1), directed = TRUE)
     nn <- GiottoClass::createNearestNetObj(name = "sNN.joint", network = g,
         nn_type = "sNN", spat_unit = "cell", feat_type = "rna")
+    # written to the multi's project when set
     mg <- GiottoClass::setNearestNetwork(mg, nn, verbose = FALSE)
+    expect_true(inherits(mg@nn_network$cell$rna$sNN$sNN.joint@network,
+        "dataStore"))
 
     mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
     net <- mg@nn_network$cell$rna$sNN$sNN.joint@network

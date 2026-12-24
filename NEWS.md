@@ -1,7 +1,7 @@
 # GiottoDisk 0.0.0.28
 
 ## bug fixes
-- Saving a `giottoMulti` writes its own nearest-neighbour and spatial networks to its project and tags them with its snapshot, so `sourcePrune()` keeps them. They were kept in memory and written into the snapshot file, over 1 GB for a 654k-cell multi. A `giotto` snapshot likewise writes any network still held in memory.
+- A `giottoMulti` snapshot tags the multi's own network stores, which GiottoClass 0.8.24 writes to the multi's project when they are set, so `sourcePrune()` keeps them; one from outside the project is adopted, as a `giotto` snapshot does. Their networks used to stay in memory and in the snapshot file, over 1 GB for a 654k-cell multi.
 
 # GiottoDisk 0.0.0.27
 

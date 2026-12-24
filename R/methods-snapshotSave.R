@@ -535,10 +535,10 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 # is: user calls setNearestNetwork / setSpatialNetwork with an in-memory
 # igraph on a backed gobject → setter auto-writes via
 # sourceWrite(gDirSource, igraph) → network is already vault-resident
-# before snapshotSave runs. This helper covers a parquetEdgeStore attached
-# externally (e.g. constructed manually, or moved between projects), and an
-# igraph the setter did not write: one set before the object had a source,
-# or on a giottoMulti before its setters wrote through. Walks both
+# before snapshotSave runs. This helper covers the rarer case where a
+# parquetEdgeStore was attached externally (e.g. constructed manually,
+# or moved between projects): data already on disk elsewhere is adopted at
+# save, while data in memory is written when it is set. Walks both
 # @nn_network and @spatial_network slots uniformly.
 .ss_gdsrc_register_external_network <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
@@ -547,25 +547,15 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         net_list <- .ss_subobjects(gobject, slot)
         for (net_obj in net_list) {
             net <- net_obj@network
-            if (inherits(net, "igraph")) {
-                vmsg(.v = verbose, sprintf(
-                    "[GiottoDisk] writing network '%s'",
-                    GiottoClass::objName(net_obj)
-                ))
-                type <- if (slot == "nn_network") net_obj@nn_type else
-                    "spatial"
-                net_obj@network <- sourceWrite(src, net, type = type)
-            } else if (inherits(net, "dataStore") &&
-                !sourceContains(src, net)) {
-                vmsg(.v = verbose, sprintf(
-                    "[GiottoDisk] adopting external network '%s'",
-                    GiottoClass::objName(net_obj)
-                ))
-                net_obj@network <- sourceAdopt(src, net,
-                    giottosave = giottosave)
-            } else {
-                next
-            }
+            if (!inherits(net, "dataStore")) next
+            if (sourceContains(src, net)) next
+
+            vmsg(.v = verbose, sprintf(
+                "[GiottoDisk] adopting external network '%s'",
+                GiottoClass::objName(net_obj)
+            ))
+
+            net_obj@network <- sourceAdopt(src, net, giottosave = giottosave)
             gobject <- GiottoClass::setGiotto(gobject, net_obj, verbose = FALSE)
         }
     }
