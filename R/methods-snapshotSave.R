@@ -224,13 +224,22 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         giottosave = tag,
         verbose    = verbose
     )
+    vmsg(.v = verbose, "[GiottoDisk] checking multi-level network stores...")
+    x <- .ss_gdsrc_register_external_network(x,
+        giottosave = tag,
+        verbose    = verbose
+    )
 
     # Tag multi-level artifacts only — child-level uids were tagged in
-    # their respective child snapshotSave calls above. Queued before the
-    # folder exists, as for a giotto snapshot.
+    # their respective child snapshotSave calls above, and a joint union
+    # store's substores are theirs, so only what this project holds is
+    # tagged here. Queued before the folder exists, as for a giotto snapshot.
     vmsg(.v = verbose, "[GiottoDisk] tagging multi-level artifacts...")
-    .gdsrc_json_add_tags(src@path,
-        uid = .ss_gdsrc_detect_uid_matrices(x, as.data.frame(src)), tag = tag)
+    manifest <- as.data.frame(src)
+    uids <- c(.ss_gdsrc_detect_uid_matrices(x, manifest),
+        .ss_gdsrc_detect_uid_networks(x))
+    .gdsrc_json_add_tags(src@path, uid = intersect(uids, manifest$uid),
+        tag = tag)
 
     # Write the multi-level .rds. Children are embedded with their
     # (post-adoption) file handles; loading the multi .rds reconstitutes
@@ -262,9 +271,21 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     return(raster_object)
 }
 
+# The subobjects in `slot`. `[[` on a giottoMulti selects a child, so a
+# multi's own (joint) subobjects are read off the slot.
+.ss_subobjects <- function(gobject, slot) {
+    if (!inherits(gobject, "giottoMulti")) return(gobject[[slot]])
+    leaves <- function(x) {
+        if (is.null(x)) return(list())
+        if (!is.list(x)) return(list(x))
+        unlist(lapply(unname(x), leaves), recursive = FALSE)
+    }
+    leaves(methods::slot(gobject, slot))
+}
+
 .ss_gdsrc_register_external_expr <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
-    data_list <- gobject[["expression"]]
+    data_list <- .ss_subobjects(gobject, "expression")
     for (x_i in data_list) {
         mat <- x_i[]
         if (!inherits(mat, "IterableMatrix")) next
@@ -407,7 +428,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 .ss_gdsrc_detect_uid_networks <- function(gobject) {
     uids <- c()
     for (slot in c("nn_network", "spatial_network")) {
-        net_list <- gobject[[slot]]
+        net_list <- .ss_subobjects(gobject, slot)
         for (net_obj in net_list) {
             net <- net_obj@network
             if (!inherits(net, "dataStore")) next
@@ -516,13 +537,14 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 # sourceWrite(gDirSource, igraph) → network is already vault-resident
 # before snapshotSave runs. This helper covers the rarer case where a
 # parquetEdgeStore was attached externally (e.g. constructed manually,
-# or moved between projects). Walks both @nn_network and
-# @spatial_network slots uniformly.
+# or moved between projects): data already on disk elsewhere is adopted at
+# save, while data in memory is written when it is set. Walks both
+# @nn_network and @spatial_network slots uniformly.
 .ss_gdsrc_register_external_network <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
 
     for (slot in c("nn_network", "spatial_network")) {
-        net_list <- gobject[[slot]]
+        net_list <- .ss_subobjects(gobject, slot)
         for (net_obj in net_list) {
             net <- net_obj@network
             if (!inherits(net, "dataStore")) next
@@ -602,7 +624,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 .ss_gdsrc_detect_uid_matrices <- function(gobject, manifest) {
     tracked_classes <- c("IterableMatrix", "HDF5Array",
                          "parquetExprStore", "unionParquetExprStore")
-    mat_list <- gobject[["expression"]]
+    mat_list <- .ss_subobjects(gobject, "expression")
 
     is_tracked_class <- vapply(mat_list,
         function(x) inherits(x[], tracked_classes),
