@@ -33,7 +33,7 @@ NULL
 
 #' @rdname analyzeData-pageEnrichParam
 #' @description
-#' [GiottoClass::analyzeData()] methods for a [Giotto::pageEnrichParam-class]
+#' [GiottoGenerics::analyzeData()] methods for a [Giotto::pageEnrichParam-class]
 #' or [Giotto::hyperEnrichParam-class] on a disk-backed expression store. The
 #' store is read one window of cells at a time and each window is scored by
 #' Giotto's in-memory method against the reference level of all cells, so
@@ -51,7 +51,6 @@ NULL
 #' @param ... additional arguments (none used).
 #' @returns a `data.table` of `cell_ID` and one column per cell type, the same
 #'   contract the in-memory method returns.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "pageEnrichParam"),
     function(x, param, ..., sign_matrix) {
@@ -60,7 +59,6 @@ setMethod("analyzeData",
 )
 
 #' @rdname analyzeData-pageEnrichParam
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "hyperEnrichParam"),
     function(x, param, ..., sign_matrix) {
@@ -145,7 +143,6 @@ setMethod("analyzeData",
 # by Giotto's method from these ranks.
 
 #' @rdname analyzeData-pageEnrichParam
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "rankEnrichParam"),
     function(x, param, ..., sign_matrix) {

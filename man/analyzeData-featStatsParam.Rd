@@ -30,7 +30,7 @@ A \code{data.table}, one row per feature, or per (feature, group) when
 \code{groups} is supplied.
 }
 \description{
-\code{\link[GiottoClass:analyzeData]{GiottoClass::analyzeData()}} method for a \link[Giotto:featStatsParam-class]{Giotto::featStatsParam} on
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} method for a \link[Giotto:featStatsParam-class]{Giotto::featStatsParam} on
 a disk-backed expression store. One streamed pass over the triplet stream,
 either over every cell or partitioned by a per-cell grouping.
 

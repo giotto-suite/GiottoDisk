@@ -17,7 +17,6 @@
 #'   gives both ends of each edge.
 #' @importClassesFrom Giotto neighborhoodPCAParam
 #' @importFrom Giotto neighborhood_operators neighborhood_agf
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "neighborhoodPCAParam"),
     function(x, param, ..., spatial_locs, network, agf_network = network) {

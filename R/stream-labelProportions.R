@@ -27,7 +27,6 @@ NULL
 # ============================================================================
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetEdgeStore",
               param = "labelProportionsParam"),
@@ -137,7 +136,6 @@ setMethod("analyzeData",
 # ============================================================================
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetGeomBase",
               param = "labelProportionsParam"),

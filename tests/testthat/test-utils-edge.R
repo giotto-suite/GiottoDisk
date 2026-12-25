@@ -149,8 +149,8 @@ test_that(".pe_edge_products matches the in-memory edge sum", {
 test_that(".pe_edge_products sees the values the lazy chain produces", {
     f <- .ep_fixture()
     pe <- .ep_pe(f$m) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 100)) |>
-        GiottoClass::processData(Giotto::normParam("log", base = 2, offset = 1))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 100)) |>
+        GiottoGenerics::processData(Giotto::normParam("log", base = 2, offset = 1))
     lib <- Matrix::colSums(f$m)
     x <- f$m %*% Matrix::Diagonal(x = 100 / lib)
     x@x <- log2(x@x + 1)
@@ -228,7 +228,7 @@ test_that(".pe_rewrite_cell_order writes the view's values in the new order", {
     f <- .ep_fixture(n = 40L)
     m <- f$m
     pe <- .ep_pe(m) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 100))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 100))
     ord <- c(seq(2L, 40L, by = 2L), seq(1L, 39L, by = 2L))
     withr::with_options(list(giottodisk.chunk_size = 5L), {
         for (src in list(pe, pe[c(1L, 4L, 6L), ],
@@ -266,7 +266,7 @@ test_that("the GiottoKernels path matches the R path, in feature blocks", {
     f <- .ep_fixture(n = 60L)
     set.seed(3)
     pe <- .ep_pe(f$m[, sample(ncol(f$m))]) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 100))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 100))
     r_path <- function(x, ...) withr::with_options(
         list(giottodisk.use_kernels = FALSE), .pe_edge_products(x, f$store, ...))
     for (blk in list(NULL, 20, 1)) {

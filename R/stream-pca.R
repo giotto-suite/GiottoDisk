@@ -40,7 +40,6 @@ NULL
 # ---- randomPcaParam: streaming Halko ---------------------------------------
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "randomPcaParam"),
     function(x, param, ...) {
@@ -67,7 +66,6 @@ setMethod("reduceData",
 # ---- Other pcaParam variants on parquet: clear error ----------------------
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "irlbaPcaParam"),
     function(x, param, ...) {
@@ -79,7 +77,6 @@ setMethod("reduceData",
 )
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "exactPcaParam"),
     function(x, param, ...) {
@@ -97,7 +94,6 @@ setMethod("reduceData",
 # (single store or union) via per-substore chunk iteration.
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "gramEigenPcaParam"),
     function(x, param, ...) {
@@ -116,7 +112,6 @@ setMethod("reduceData",
 # dry_run = TRUE returns the resolved param without running PCA.
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "autoPcaParam"),
     function(x, param, ...) {

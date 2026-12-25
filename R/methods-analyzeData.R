@@ -17,7 +17,6 @@ NULL
 
 ## cellStatsParam ####
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "cellStatsParam"),
     function(x, param, ...) {
@@ -30,7 +29,7 @@ setMethod("analyzeData",
 #' @rdname analyzeData-featStatsParam
 #' @title Streaming per-feature statistics
 #' @description
-#' [GiottoClass::analyzeData()] method for a [Giotto::featStatsParam-class] on
+#' [GiottoGenerics::analyzeData()] method for a [Giotto::featStatsParam-class] on
 #' a disk-backed expression store. One streamed pass over the triplet stream,
 #' either over every cell or partitioned by a per-cell grouping.
 #'
@@ -57,7 +56,6 @@ setMethod("analyzeData",
 #' @param ... additional arguments (none used).
 #' @returns A `data.table`, one row per feature, or per (feature, group) when
 #'   `groups` is supplied.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "featStatsParam"),
     function(x, param, ..., groups = NULL, stats = NULL) {
@@ -827,7 +825,6 @@ setMethod("analyzeData",
 ## covLoessParam ####
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "covLoessParam"),
     function(x, param, ...) {
@@ -851,7 +848,6 @@ setMethod("analyzeData",
 ## covGroupsParam ####
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "covGroupsParam"),
     function(x, param, ...) {
@@ -921,7 +917,6 @@ setMethod("analyzeData",
 #     `var_threshold = 1.5` meaningful rather than arbitrary.
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "varParam"),
     function(x, param, ...) {

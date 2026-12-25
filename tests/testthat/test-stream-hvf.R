@@ -13,9 +13,9 @@
 # caller takes.
 .norm_recipe_pe <- function(mat) {
     storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat) |>
-        GiottoClass::processData(
+        GiottoGenerics::processData(
             Giotto::normParam("library", scalefactor = 1e4)) |>
-        GiottoClass::processData(
+        GiottoGenerics::processData(
             Giotto::normParam("log", base = 2, offset = 1))
 }
 
@@ -39,8 +39,8 @@ test_that("covLoessParam works on values normalized on disk (no recipe)", {
         methods::as(mat_norm, "CsparseMatrix"))
     expect_length(baked@post_ops, 0L)
 
-    a <- GiottoClass::analyzeData(jit, Giotto::analyzeParam("cov_loess"))
-    b <- GiottoClass::analyzeData(baked, Giotto::analyzeParam("cov_loess"))
+    a <- GiottoGenerics::analyzeData(jit, Giotto::analyzeParam("cov_loess"))
+    b <- GiottoGenerics::analyzeData(baked, Giotto::analyzeParam("cov_loess"))
 
     data.table::setorder(a, feats)
     data.table::setorder(b, feats)
@@ -59,12 +59,12 @@ test_that("covLoessParam warns when handed raw integer counts", {
     raw <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
         mat)
     expect_warning(
-        GiottoClass::analyzeData(raw, Giotto::analyzeParam("cov_loess")),
+        GiottoGenerics::analyzeData(raw, Giotto::analyzeParam("cov_loess")),
         "look like raw integer counts"
     )
     # ...and normalized values do not trip it
     expect_silent(
-        GiottoClass::analyzeData(.norm_recipe_pe(mat),
+        GiottoGenerics::analyzeData(.norm_recipe_pe(mat),
             Giotto::analyzeParam("cov_loess")))
 })
 
@@ -130,13 +130,13 @@ test_that("cov_groups and var are both supported on the parquet backend", {
 
     # cov_groups is supported by the streaming backend — returns stats
     # data.table without erroring.
-    res <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("cov_groups"))
+    res <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("cov_groups"))
     expect_s3_class(res, "data.table")
     expect_true("cov_group_zscore" %in% colnames(res))
 
     # var returns analytic Pearson residual variance from RAW counts, so it
     # runs even with a norm recipe present (@post_ops is not applied).
-    v <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("var"))
+    v <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("var"))
     expect_s3_class(v, "data.table")
     expect_identical(colnames(v), c("feats", "var", "mean_expr"))
     expect_setequal(v$feats, rownames(mat))
@@ -146,7 +146,7 @@ test_that("cov_groups and var are both supported on the parquet backend", {
     # a non-"raw" name warns rather than erroring -- the store's values may
     # well be counts under a different slot name -- and raw is used regardless
     expect_warning(
-        v2 <- GiottoClass::analyzeData(pe,
+        v2 <- GiottoGenerics::analyzeData(pe,
             Giotto::analyzeParam("var", expression_values = "normalized")),
         "is ignored"
     )
@@ -183,7 +183,7 @@ test_that("varParam matches a dense Pearson-residual reference", {
 
     for (th in c(100, 10)) {
         ref <- dense_ref(cnt, th)
-        v <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("var",
+        v <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("var",
                                                                theta = th))
         got <- v$var[match(names(ref), v$feats)]
         expect_equal(got, unname(ref), tolerance = 1e-10)
@@ -201,8 +201,8 @@ test_that("streaming and in-memory varParam agree on the same counts", {
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")),
                       mat)
 
-    mem <- GiottoClass::analyzeData(mat, Giotto::analyzeParam("var"))
-    dsk <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("var"))
+    mem <- GiottoGenerics::analyzeData(mat, Giotto::analyzeParam("var"))
+    dsk <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("var"))
     data.table::setorder(mem, feats)
     data.table::setorder(dsk, feats)
     expect_identical(mem$feats, dsk$feats)
@@ -223,7 +223,7 @@ test_that("covLoessParam output schema matches Giotto convention", {
             list(rep(1, ncol(mat))), pe@uid)
     ))
 
-    dt <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("cov_loess"))
+    dt <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("cov_loess"))
 
     expect_s3_class(dt, "data.table")
     # intermediate prediction column is dropped (matches Giotto)
@@ -249,7 +249,7 @@ test_that("covGroupsParam output schema matches Giotto convention", {
             list(rep(1, ncol(mat))), pe@uid)
     ))
 
-    dt <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("cov_groups"))
+    dt <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("cov_groups"))
 
     expect_s3_class(dt, "data.table")
     # internal binning column is dropped before return
@@ -274,8 +274,8 @@ test_that("streaming + in-memory analyzeData share column schema", {
 
     for (method in c("cov_loess", "cov_groups")) {
         p <- Giotto::analyzeParam(method)
-        disk_dt <- GiottoClass::analyzeData(pe, p)
-        mem_dt  <- GiottoClass::analyzeData(mat, p)
+        disk_dt <- GiottoGenerics::analyzeData(pe, p)
+        mem_dt  <- GiottoGenerics::analyzeData(mat, p)
         expect_setequal(colnames(disk_dt), colnames(mem_dt))
     }
 })

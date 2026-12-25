@@ -37,8 +37,8 @@ test_that("disk method matches in-mem igraph reference (unweighted, alpha = 1)",
         alpha = 1, weights = FALSE
     )
 
-    ref <- suppressWarnings(GiottoClass::analyzeData(fx$g, p, labels = labs))
-    got <- suppressWarnings(GiottoClass::analyzeData(s,    p, labels = labs))
+    ref <- suppressWarnings(GiottoGenerics::analyzeData(fx$g, p, labels = labs))
+    got <- suppressWarnings(GiottoGenerics::analyzeData(s,    p, labels = labs))
 
     # Align row order (group col may be int-derived in disk path)
     ref <- ref[order(ref$group), ]
@@ -58,8 +58,8 @@ test_that("disk method matches in-mem reference (weighted, alpha = 1)", {
         alpha = 1, weights = TRUE
     )
 
-    ref <- GiottoClass::analyzeData(fx$g, p, labels = labs)
-    got <- GiottoClass::analyzeData(s,    p, labels = labs)
+    ref <- GiottoGenerics::analyzeData(fx$g, p, labels = labs)
+    got <- GiottoGenerics::analyzeData(s,    p, labels = labs)
 
     ref <- ref[order(ref$group), ]
     got <- got[order(got$group), ]
@@ -78,8 +78,8 @@ test_that("disk method matches reference (weighted, alpha = 0 → no self)", {
         alpha = 0, weights = TRUE
     )
 
-    ref <- GiottoClass::analyzeData(fx$g, p, labels = labs)
-    got <- GiottoClass::analyzeData(s,    p, labels = labs)
+    ref <- GiottoGenerics::analyzeData(fx$g, p, labels = labs)
+    got <- GiottoGenerics::analyzeData(s,    p, labels = labs)
 
     ref <- ref[order(ref$group), ]
     got <- got[order(got$group), ]
@@ -98,8 +98,8 @@ test_that("disk method matches reference (weighted, alpha = 0.5)", {
         alpha = 0.5, weights = TRUE
     )
 
-    ref <- GiottoClass::analyzeData(fx$g, p, labels = labs)
-    got <- GiottoClass::analyzeData(s,    p, labels = labs)
+    ref <- GiottoGenerics::analyzeData(fx$g, p, labels = labs)
+    got <- GiottoGenerics::analyzeData(s,    p, labels = labs)
 
     ref <- ref[order(ref$group), ]
     got <- got[order(got$group), ]
@@ -115,7 +115,7 @@ test_that("disk method errors without labels", {
         labels = "celltype",
         group_method = "spatialnetwork"
     )
-    expect_error(GiottoClass::analyzeData(s, p), "labels.*required")
+    expect_error(GiottoGenerics::analyzeData(s, p), "labels.*required")
 })
 
 
@@ -126,7 +126,7 @@ test_that("parquetGeomBase stub errors with a clear not-yet-supported message", 
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype", group_method = "polygon", spat_info = "x"
     )
-    expect_error(GiottoClass::analyzeData(s, p),
+    expect_error(GiottoGenerics::analyzeData(s, p),
                  "spatRelate.*not yet implemented")
 })
 
@@ -141,6 +141,6 @@ test_that("disk method warns + falls back to adjacency when weights=TRUE but no 
         group_method = "spatialnetwork",
         alpha = 1, weights = TRUE
     )
-    expect_warning(GiottoClass::analyzeData(s, p, labels = labs),
+    expect_warning(GiottoGenerics::analyzeData(s, p, labels = labs),
                    "falling back to adjacency")
 })
