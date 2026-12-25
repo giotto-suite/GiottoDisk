@@ -24,7 +24,9 @@ test_that("snapshotSave writes manifest and history sidecars", {
     expect_true(file.exists(file.path(snapdir, "manifest.json")))
     expect_true(file.exists(file.path(snapdir, "history.ndjson")))
     # the sidecars are not mistaken for the snapshot object
-    expect_identical(basename(.snap_file(td, "snap1")), "gobject.RDS")
+    expect_identical(basename(.snap_file(td, "snap1")),
+        if (requireNamespace("qs2", quietly = TRUE)) "gobject.qs2" else
+            "gobject.RDS")
 })
 
 test_that("objManifest reads a snapshot without loading it", {

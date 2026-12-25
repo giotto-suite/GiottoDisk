@@ -227,7 +227,8 @@ records the snapshot it last passed in `@versions$snapshot`, and the next save
 takes that as its parent, so save as `g <- saveGiotto(g)`. An object joined
 from others by `joinGiottoObjects()` carries all of theirs, so its first save
 has several parents. A `giottoMulti` starts its own line instead; its save
-records the snapshots of its samples written with it as `members`.
+writes each sample as its own snapshot, records them as `members`, and leaves
+them out of the multi's own file, so loading the multi reads them back.
 `snapshotInfo(src)` lists them for every snapshot without loading any, and
 `snapshotMetadata(src, name, keep =, description =, labels =)` changes what
 can change; the rest is fixed at save time.

@@ -1,3 +1,9 @@
+# GiottoDisk 0.0.0.29
+
+## changes
+- Snapshots are written with `qs2` when the qs2 package is installed (`method = "auto"`, the default), several times faster to write and read than gzip RDS, and as RDS otherwise. `method = "qs2"` or `"rds"` chooses, and both read as before. qs2 uses `GiottoUtils::determine_cores()` threads, set with `options(giotto.cores =)`.
+- A `giottoMulti` snapshot no longer holds a second copy of its samples: each sourced sample is read back from its own `<name>_<sample>` snapshot when the multi loads. Older multi snapshots load as before. A sample snapshot that a multi in the same project still holds can only be deleted with the multi.
+
 # GiottoDisk 0.0.0.28
 
 ## bug fixes

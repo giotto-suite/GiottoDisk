@@ -32,3 +32,9 @@ describe it stay, a few kilobytes, so the snapshots made from it still name
 an existing parent and \code{\link[=snapshotInfo]{snapshotInfo()}} can list it with
 \code{deleted = TRUE}.
 }
+\details{
+Deleting a \code{giottoMulti} snapshot also deletes the snapshots of
+its samples (\verb{<name>_<sample>}). A sample snapshot that a live multi in
+the same project holds is not deleted on its own: the multi reads its
+sample from it.
+}

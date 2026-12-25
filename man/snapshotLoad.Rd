@@ -27,7 +27,8 @@ or reading giotto object}
 \value{
 \code{giotto} object (possibly with additional downstream load
 steps needed), with \verb{@versions$snapshot} set to the loaded snapshot's
-tag
+tag. A \code{giottoMulti} snapshot's samples are read from their own
+snapshots (see \code{\link[=snapshotSave]{snapshotSave()}}).
 }
 \description{
 Load a gobject snapshot. If no name is provided, the most recent
