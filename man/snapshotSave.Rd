@@ -53,7 +53,8 @@ and save formats for a managed Giotto backend.}
 \item{method}{\code{character}, \code{"auto"} (default), \code{"qs2"} or \code{"rds"}.
 \code{"auto"} writes \code{qs2} when the qs2 package is installed and RDS
 otherwise. \code{qs2} writes and reads several times faster, on
-\code{getOption("giottodisk.snapshot_threads")} threads (by default up to 8).}
+\code{\link[GiottoUtils:determine_cores]{GiottoUtils::determine_cores()}} threads (set with
+\code{options(giotto.cores =)}) unless \code{method_params} sets \code{nthreads}.}
 
 \item{method_params}{\code{list} (optional) list of additional named params for
 save method.}

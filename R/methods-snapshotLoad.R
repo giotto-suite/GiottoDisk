@@ -248,7 +248,7 @@ setMethod("snapshotLoad", signature("gDirSource"), function(src,
         "qs2" = {
             package_check("qs2", repository = "CRAN")
             load_params$nthreads <- load_params$nthreads %||%
-                .snapshot_threads()
+                GiottoUtils::determine_cores()
             qs2::qs_read
         }
     )

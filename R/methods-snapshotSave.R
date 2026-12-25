@@ -8,7 +8,8 @@
 #' @param method `character`, `"auto"` (default), `"qs2"` or `"rds"`.
 #'   `"auto"` writes `qs2` when the qs2 package is installed and RDS
 #'   otherwise. `qs2` writes and reads several times faster, on
-#'   `getOption("giottodisk.snapshot_threads")` threads (by default up to 8).
+#'   [GiottoUtils::determine_cores()] threads (set with
+#'   `options(giotto.cores =)`) unless `method_params` sets `nthreads`.
 #' @param method_params `list` (optional) list of additional named params for
 #'   save method.
 #' @param overwrite `logical` (default = FALSE). Whether to overwrite if a
@@ -752,22 +753,13 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     if (requireNamespace("qs2", quietly = TRUE)) "qs2" else "rds"
 }
 
-# qs2 threads for snapshot writes and reads, unless the caller passes them
-.snapshot_threads <- function() {
-    n <- getOption("giottodisk.snapshot_threads")
-    if (!is.null(n)) return(as.integer(n))
-    cores <- parallel::detectCores()
-    if (is.na(cores)) return(1L)
-    as.integer(max(1L, min(8L, cores - 1L)))
-}
-
 .save_serialized <- function(x, file, method, method_params = list()) {
     switch(method,
         "rds" = do.call(saveRDS, c(list(object = x, file = file), method_params)),
         "qs2" = {
             package_check(pkg_name = "qs2", repository = "CRAN")
             method_params$nthreads <- method_params$nthreads %||%
-                .snapshot_threads()
+                GiottoUtils::determine_cores()
             do.call(qs2::qs_save, c(list(object = x, file = file),
                 method_params))
         }

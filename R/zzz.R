@@ -25,9 +25,6 @@
     #    utils-arrow.R. Snappy default keeps reads fast; switch to
     #    "zstd" for ~30-40% smaller files at a small CPU cost.
     init_option("giottodisk.parquet_compression", "snappy")
-    # -- threads qs2 uses to write and read a snapshot; NULL is up to 8,
-    #    leaving one core free.
-    init_option("giottodisk.snapshot_threads", NULL)
     # -- points are their x_index/y_index; TRUE also writes a WKB `geom`
     #    column (GeoParquet) for outside tools. Never read back. adr/0029.
     init_option("giottodisk.points_wkb", FALSE)
