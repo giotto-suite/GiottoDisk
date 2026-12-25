@@ -20,7 +20,7 @@ A list of two stores with the cells and features of \code{x}:
 \code{statistic} and \code{z} (its z-score).
 }
 \description{
-\code{\link[GiottoClass:analyzeData]{GiottoClass::analyzeData()}} method for a \link[Giotto:localAutoCorParam-class]{Giotto::localAutoCorParam}
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} method for a \link[Giotto:localAutoCorParam-class]{Giotto::localAutoCorParam}
 on a disk-backed expression store: local Moran's I, Getis-Ord Gi or Gi*
 per cell and feature and its z-score, computed window by window over the
 spatial network with Giotto's \code{\link[Giotto:local_autocor_values]{Giotto::local_autocor_values()}}, so the

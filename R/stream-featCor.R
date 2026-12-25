@@ -12,7 +12,6 @@ NULL
 #' @rdname analyzeData
 #' @param network for a `featCorParam` with `smooth`: the spatial network as
 #'   a `parquetEdgeStore`.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "featCorParam"),
     function(x, param, ..., network = NULL) {

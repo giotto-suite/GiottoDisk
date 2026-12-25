@@ -36,7 +36,7 @@ setClass("gramEigenPcaParam", contains = "pcaParam")
 #'   options bound their memory.
 #' @examples
 #' # p <- gramEigenPcaParam(ncp = 30, feats_to_use = hvg_ids)
-#' # res <- reduceData(pes, p)
+#' # res <- GiottoGenerics::reduceData(pes, p)
 #' @export
 gramEigenPcaParam <- function(ncp             = 50L,
                               center          = TRUE,

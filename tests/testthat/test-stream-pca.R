@@ -10,9 +10,9 @@
 # the public verbs so the fixture exercises the same path a caller takes.
 .setup_normalized_pe <- function(mat, hvg_idx) {
     storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat) |>
-        GiottoClass::processData(
+        GiottoGenerics::processData(
             Giotto::normParam("library", scalefactor = 1e4)) |>
-        GiottoClass::processData(
+        GiottoGenerics::processData(
             Giotto::normParam("log", base = 2, offset = 1))
 }
 
@@ -66,7 +66,7 @@ test_that("randomPcaParam runs on a raw (un-normalized) store", {
         mat)   # raw store, empty @ops / @post_ops
     hvg <- rownames(mat)[1:20]
 
-    res <- GiottoClass::reduceData(pe,
+    res <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = 5, feats_to_use = hvg,
             center = TRUE, scale = FALSE, set_seed = TRUE, seed_number = 42L))
 
@@ -84,7 +84,7 @@ test_that("randomPcaParam runs with feats_to_use = NULL (all features)", {
     mat <- .tiny_mat(seed = 2)
     pe  <- .setup_normalized_pe(mat)
 
-    res <- GiottoClass::reduceData(pe,
+    res <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = 5, scale = FALSE,
             center = TRUE, set_seed = TRUE, seed_number = 42L))
 
@@ -107,7 +107,7 @@ test_that("transient bake and un-baked paths agree", {
 
     run <- function(ratio) withr::with_options(
         list(giottodisk.pca_bake_max_ratio = ratio),
-        GiottoClass::reduceData(pe,
+        GiottoGenerics::reduceData(pe,
             Giotto::pcaParam("random", ncp = 5, feats_to_use = hvg,
                 center = TRUE, scale = FALSE, set_seed = TRUE,
                 seed_number = 42L)))
@@ -144,7 +144,7 @@ test_that("streaming Halko top-k singular values match irlba (Pearson r > 0.99)"
     NCP <- 10
     ir <- irlba::irlba(t(mat_hvg), nv = NCP, nu = NCP, center = hvg_means)
 
-    pca_pq <- GiottoClass::reduceData(pe,
+    pca_pq <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = NCP,
                           feats_to_use = hvg,
                           center = TRUE, scale = FALSE,
@@ -172,12 +172,12 @@ test_that("irlba and exact pcaParam variants error on parquet backend", {
     hvg <- rownames(mat)[1:30]
 
     expect_error(
-        GiottoClass::reduceData(pe,
+        GiottoGenerics::reduceData(pe,
             Giotto::pcaParam("irlba", ncp = 5, feats_to_use = hvg)),
         "not supported for streaming"
     )
     expect_error(
-        GiottoClass::reduceData(pe,
+        GiottoGenerics::reduceData(pe,
             Giotto::pcaParam("exact", ncp = 5, feats_to_use = hvg)),
         "not supported for streaming"
     )
@@ -194,7 +194,7 @@ test_that("reduceData(parquetExprStore, auto + dry_run) resolves gram-eigen when
     hvg <- rownames(mat)[1:20]
 
     # Default budget (4 GB); 20^2 * 8 = 3.2 KB -- easily fits, picks gram
-    resolved <- GiottoClass::reduceData(pe,
+    resolved <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("auto", ncp = 5, feats_to_use = hvg,
             dry_run = TRUE))
     expect_s4_class(resolved, "gramEigenPcaParam")
@@ -210,7 +210,7 @@ test_that("reduceData(parquetExprStore, auto + dry_run) resolves random when bud
 
     # Force a tiny budget so 20^2 * 8 = 3.2 KB exceeds it -> Halko
     withr::with_options(list(giottodisk.pca_auto_budget_gb = 1e-9), {
-        resolved <- GiottoClass::reduceData(pe,
+        resolved <- GiottoGenerics::reduceData(pe,
             Giotto::pcaParam("auto", ncp = 5, feats_to_use = hvg,
                 dry_run = TRUE))
         expect_s4_class(resolved, "randomPcaParam")
@@ -255,7 +255,7 @@ test_that("streaming gram-eigen singular values match svd() to 1e-8", {
     A_c <- scale(A, center = TRUE, scale = FALSE)
     ref <- svd(A_c, nu = 5, nv = 5)
 
-    stream_res <- GiottoClass::reduceData(pe,
+    stream_res <- GiottoGenerics::reduceData(pe,
         gramEigenPcaParam(ncp = 5, feats_to_use = hvg,
             center = TRUE, scale = FALSE))
 
@@ -293,7 +293,7 @@ test_that("streaming gram-eigen top-k singular values match irlba", {
 
     NCP <- 10
     ir <- irlba::irlba(t(mat_hvg), nv = NCP, nu = NCP, center = hvg_means)
-    pca_pq <- GiottoClass::reduceData(pe,
+    pca_pq <- GiottoGenerics::reduceData(pe,
         gramEigenPcaParam(ncp = NCP, feats_to_use = hvg,
             center = TRUE, scale = FALSE))
 
@@ -321,7 +321,7 @@ test_that("streaming gram-eigen with scale=TRUE matches svd(scale(A))", {
     A_cs <- scale(A, center = TRUE, scale = TRUE)         # standardized
     ref <- svd(A_cs, nu = 5, nv = 5)
 
-    stream_res <- GiottoClass::reduceData(pe,
+    stream_res <- GiottoGenerics::reduceData(pe,
         gramEigenPcaParam(ncp = 5, feats_to_use = hvg,
             center = TRUE, scale = TRUE))
 
@@ -355,11 +355,11 @@ test_that("streaming gram-eigen on union matches svd() on concat data", {
     pe1 <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m1)
     pe2 <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m2)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 1e4)) |>
-        GiottoClass::processData(Giotto::normParam("log", base = 2, offset = 1))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 1e4)) |>
+        GiottoGenerics::processData(Giotto::normParam("log", base = 2, offset = 1))
 
     hvg <- rownames(m1)[seq_len(20)]
-    res <- GiottoClass::reduceData(u,
+    res <- GiottoGenerics::reduceData(u,
         gramEigenPcaParam(ncp = 5, feats_to_use = hvg,
             center = TRUE, scale = FALSE))
 
@@ -397,7 +397,7 @@ test_that("streaming Halko accepts scale=TRUE", {
     mat <- .tiny_mat()
     pe  <- .setup_normalized_pe(mat)
     hvg <- rownames(mat)[1:20]
-    res <- GiottoClass::reduceData(pe,
+    res <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = 5, feats_to_use = hvg,
             center = TRUE, scale = TRUE))
     expect_equal(length(res$d), 5L)
@@ -428,7 +428,7 @@ test_that("streaming Halko with center=FALSE matches uncentered svd()", {
     NCP <- 6L
     sv  <- svd(t(ref$A))
 
-    res <- GiottoClass::reduceData(pe,
+    res <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = NCP, feats_to_use = ref$hvg,
             center = FALSE, scale = FALSE, set_seed = TRUE,
             seed_number = 42L, n_oversamples = 10L, n_power_iter = 2L))
@@ -459,14 +459,14 @@ test_that("streaming Halko on union matches svd() on concat data", {
     pe1 <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m1)
     pe2 <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m2)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 1e4)) |>
-        GiottoClass::processData(Giotto::normParam("log", base = 2, offset = 1))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 1e4)) |>
+        GiottoGenerics::processData(Giotto::normParam("log", base = 2, offset = 1))
 
     ref <- .dense_hvg_ref(both, n_hvg = 30L)
     NCP <- 6L
     sv  <- svd(scale(t(ref$A), center = TRUE, scale = FALSE))
 
-    res <- GiottoClass::reduceData(u,
+    res <- GiottoGenerics::reduceData(u,
         Giotto::pcaParam("random", ncp = NCP, feats_to_use = ref$hvg,
             center = TRUE, scale = FALSE, set_seed = TRUE,
             seed_number = 42L, n_oversamples = 10L, n_power_iter = 2L))
@@ -503,7 +503,7 @@ test_that("streaming Halko with scale=TRUE matches svd(scale(A))", {
     ref <- .dense_hvg_ref(mat, n_hvg = 30L)
 
     sv <- svd(scale(t(ref$A), center = TRUE, scale = TRUE))
-    res <- GiottoClass::reduceData(pe,
+    res <- GiottoGenerics::reduceData(pe,
         Giotto::pcaParam("random", ncp = 6L, feats_to_use = ref$hvg,
             center = TRUE, scale = TRUE, set_seed = TRUE,
             seed_number = 42L, n_oversamples = 10L, n_power_iter = 2L))
@@ -529,7 +529,7 @@ test_that("gram-eigen falls back to Halko without erroring", {
     hvg <- rownames(mat)[1:25]
 
     for (sc in c(FALSE, TRUE)) {
-        res <- suppressWarnings(GiottoClass::reduceData(pe,
+        res <- suppressWarnings(GiottoGenerics::reduceData(pe,
             gramEigenPcaParam(ncp = 5, feats_to_use = hvg,
                 center = TRUE, scale = sc,
                 fallback_relerr = 0)))   # 0 -> always delegate
@@ -540,7 +540,7 @@ test_that("gram-eigen falls back to Halko without erroring", {
 
     # and it warns about the delegation rather than doing it silently
     expect_warning(
-        GiottoClass::reduceData(pe, gramEigenPcaParam(ncp = 5,
+        GiottoGenerics::reduceData(pe, gramEigenPcaParam(ncp = 5,
             feats_to_use = hvg, center = TRUE, scale = FALSE,
             fallback_relerr = 0)),
         "Delegating to streaming random SVD"
@@ -568,7 +568,7 @@ test_that("gram-eigen passes in GiottoKernels match the R path", {
     run <- function(use, scale) {
         old <- options(giottodisk.use_kernels = use)
         on.exit(options(old), add = TRUE)
-        GiottoClass::reduceData(pe, gramEigenPcaParam(ncp = 5,
+        GiottoGenerics::reduceData(pe, gramEigenPcaParam(ncp = 5,
             feats_to_use = hvg, center = TRUE, scale = scale))
     }
     for (scale in c(FALSE, TRUE)) {
@@ -595,7 +595,7 @@ test_that("gram-eigen with GiottoKernels does not fork", {
     local_mocked_bindings(
         mclapply = function(...) stop("forking refused"),
         .package = "parallel")
-    res <- GiottoClass::reduceData(pe, gramEigenPcaParam(ncp = 3,
+    res <- GiottoGenerics::reduceData(pe, gramEigenPcaParam(ncp = 3,
         feats_to_use = rownames(mat)[1:20]))
     expect_equal(dim(res$u), c(200L, 3L))
 })

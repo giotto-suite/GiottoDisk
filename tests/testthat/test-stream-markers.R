@@ -194,11 +194,11 @@ test_that("analyzeData(scranMarkersParam) refuses tests it cannot stream", {
     groups <- rep(c("a", "b"), 6L)
 
     expect_error(
-        GiottoClass::analyzeData(pe, Giotto::markersParam()),
+        GiottoGenerics::analyzeData(pe, Giotto::markersParam()),
         "`groups` is required"
     )
     expect_error(
-        GiottoClass::analyzeData(
+        GiottoGenerics::analyzeData(
             pe, Giotto::markersParam(test_type = "wilcox"), groups = groups),
         "not available on the streaming backend"
     )
@@ -213,7 +213,7 @@ test_that("analyzeData(scranMarkersParam) returns one table per group", {
         parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
     groups <- rep(c("a", "b", "c"), each = 15L)
 
-    res <- GiottoClass::analyzeData(pe, Giotto::markersParam(), groups = groups)
+    res <- GiottoGenerics::analyzeData(pe, Giotto::markersParam(), groups = groups)
     expect_named(as.list(res), c("a", "b", "c"))
     expect_equal(nrow(res[["a"]]), nrow(mat))
     expect_setequal(rownames(res[["a"]]), rownames(mat))
@@ -229,7 +229,7 @@ test_that("streaming markers match scran::findMarkers on the same values", {
         parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
     groups <- rep(c("a", "b", "c"), each = 20L)
 
-    got <- GiottoClass::analyzeData(pe, Giotto::markersParam(), groups = groups)
+    got <- GiottoGenerics::analyzeData(pe, Giotto::markersParam(), groups = groups)
     ref <- scran::findMarkers(as.matrix(mat), groups = groups)
 
     # Elementwise, not by correlation: a per-feature scale error is exactly
@@ -261,8 +261,8 @@ test_that("grouped featStats `stats` selection drops unrequested accumulators", 
     groups <- rep(c("a", "b", "c"), each = 10L)
     p <- Giotto::analyzeParam("feat_stats")
 
-    full <- GiottoClass::analyzeData(pe, p, groups = groups)
-    part <- GiottoClass::analyzeData(pe, p, groups = groups,
+    full <- GiottoGenerics::analyzeData(pe, p, groups = groups)
+    part <- GiottoGenerics::analyzeData(pe, p, groups = groups,
         stats = c("sum", "sumsq"))
 
     # nnz / sum_det were never accumulated, so their columns are absent.
@@ -285,7 +285,7 @@ test_that("`stats` selection is refused on the ungrouped path", {
     pe <- storeWrite(
         parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
     expect_error(
-        GiottoClass::analyzeData(pe, Giotto::analyzeParam("feat_stats"),
+        GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("feat_stats"),
             stats = c("sum")),
         "only available on the grouped path"
     )
@@ -321,7 +321,7 @@ test_that("one-vs-rest on disk matches the in-memory pooled scran run", {
     lv <- c("a", "b", "c")
     groups <- rep(lv, each = 15L)
 
-    got <- suppressMessages(GiottoClass::analyzeData(
+    got <- suppressMessages(GiottoGenerics::analyzeData(
         pe, Giotto::markersParam(comparison = "one_vs_rest"), groups = groups))
     expect_named(as.list(got), lv)
 
@@ -357,7 +357,7 @@ test_that("node comparisons on disk match scran on each node's two sides", {
         n1 = list(left = "a", right = "b"),
         n2 = list(left = c("a", "b"), right = c("c", "d"))
     )
-    got <- suppressMessages(GiottoClass::analyzeData(
+    got <- suppressMessages(GiottoGenerics::analyzeData(
         pe, Giotto::markersParam(comparison = "nodes", sets = sets),
         groups = groups))
 
@@ -407,7 +407,7 @@ test_that("node comparisons cost one pass regardless of node count", {
         },
         .package = "GiottoDisk"
     )
-    invisible(suppressMessages(GiottoClass::analyzeData(
+    invisible(suppressMessages(GiottoGenerics::analyzeData(
         pe, Giotto::markersParam(comparison = "nodes", sets = sets),
         groups = groups)))
     expect_identical(calls, 1L)
@@ -422,7 +422,7 @@ test_that("node comparisons reject sets naming absent groups", {
     groups <- rep(c("a", "b", "c"), each = 10L)
 
     expect_error(
-        suppressMessages(GiottoClass::analyzeData(
+        suppressMessages(GiottoGenerics::analyzeData(
             pe,
             Giotto::markersParam(comparison = "nodes",
                 sets = list(n1 = list(left = "a", right = "zz"))),

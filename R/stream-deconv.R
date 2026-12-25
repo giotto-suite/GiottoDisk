@@ -37,7 +37,7 @@ NULL
 
 #' @rdname analyzeData-dwlsDeconvParam
 #' @description
-#' [GiottoClass::analyzeData()] method for a [Giotto::dwlsDeconvParam-class]
+#' [GiottoGenerics::analyzeData()] method for a [Giotto::dwlsDeconvParam-class]
 #' on a disk-backed expression store. The store is narrowed to the signature
 #' features and read one window of cells at a time, so memory scales with the
 #' window, not with the number of spots. Needs the \pkg{spatialDWLS} package
@@ -51,7 +51,6 @@ NULL
 #' @param ... additional arguments (none used).
 #' @returns a `data.table` of `cell_ID` and one proportion column per cell
 #'   type, the same contract the in-memory method returns.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "dwlsDeconvParam"),
     function(x, param, ..., sign_matrix, cell_clusters) {

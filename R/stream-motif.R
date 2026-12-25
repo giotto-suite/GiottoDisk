@@ -15,7 +15,6 @@ NULL
 # cells are in the network and the lookup may cover more than that.
 
 #' @rdname analyzeData
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetEdgeStore", param = "smotifParam"),
     function(x, param, cell_type = NULL, strata = NULL, anchored_on = NULL,

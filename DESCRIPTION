@@ -1,7 +1,7 @@
 Package: GiottoDisk
 Type: Package
 Title: Disk backed representations for Giotto
-Version: 0.0.0.27
+Version: 0.0.0.28
 Authors@R: c(
     person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -25,7 +25,8 @@ Imports:
     digest,
     dplyr,
     Giotto (>= 4.3.10),
-    GiottoClass (>= 0.8.21),
+    GiottoClass (>= 0.8.24),
+    GiottoGenerics (>= 0.2.0),
     GiottoUtils (>= 0.2.13),
     igraph,
     jsonlite,
@@ -69,6 +70,7 @@ Remotes:
     drieslab/spatialDWLS,
     giotto-suite/GiottoUtils@dev,
     giotto-suite/GiottoClass@dev,
+    giotto-suite/GiottoGenerics@dev,
     giotto-suite/Giotto@dev
 Collate:
     'AllGenerics.R'

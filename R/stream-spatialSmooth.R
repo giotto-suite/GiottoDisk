@@ -27,7 +27,6 @@ NULL
 #' @rdname processData
 #' @param network for a `spatialSmoothParam`: the spatial network as a
 #'   `parquetEdgeStore`.
-#' @export
 setMethod("processData",
     signature(x = "parquetExprBase", param = "spatialSmoothParam"),
     function(x, param, ..., network) {

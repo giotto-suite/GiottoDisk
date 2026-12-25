@@ -28,7 +28,7 @@ a \code{data.table} of \code{cell_ID} and one column per cell type, the same
 contract the in-memory method returns.
 }
 \description{
-\code{\link[GiottoClass:analyzeData]{GiottoClass::analyzeData()}} methods for a \link[Giotto:pageEnrichParam-class]{Giotto::pageEnrichParam}
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} methods for a \link[Giotto:pageEnrichParam-class]{Giotto::pageEnrichParam}
 or \link[Giotto:hyperEnrichParam-class]{Giotto::hyperEnrichParam} on a disk-backed expression store. The
 store is read one window of cells at a time and each window is scored by
 Giotto's in-memory method against the reference level of all cells, so

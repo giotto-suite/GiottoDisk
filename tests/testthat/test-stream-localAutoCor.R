@@ -47,12 +47,12 @@ test_that("streamed local statistics equal the in-memory method", {
         Giotto::localAutoCorParam("gi", weighted = TRUE),
         Giotto::localAutoCorParam("gi*"))
     for (p in params) {
-        ref <- GiottoClass::analyzeData(x, p, network = edges)
+        ref <- GiottoGenerics::analyzeData(x, p, network = edges)
         # one window, then windows small enough to need the network-order
         # rewrite of the (randomly ordered) cells
         for (cs in list(NULL, 40L)) {
             got <- withr::with_options(list(giottodisk.chunk_size = cs),
-                GiottoClass::analyzeData(st[feats, ], p, network = net[]))
+                GiottoGenerics::analyzeData(st[feats, ], p, network = net[]))
             expect_s4_class(got$statistic, "parquetExprStore")
             expect_identical(got$statistic@cell_ids, st@cell_ids)
             expect_equal(rd(got$statistic), ref$statistic, tolerance = 1e-12)

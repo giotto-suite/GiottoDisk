@@ -1,3 +1,10 @@
+# GiottoDisk 0.0.0.28
+
+## changes
+- Requires GiottoClass 0.8.24, whose verb generics and param families come from GiottoGenerics. Reinstall GiottoDisk after upgrading GiottoClass: its methods are not found until it is rebuilt.
+- The verbs are imported from GiottoGenerics, which GiottoClass no longer re-exports.
+- Its verb methods are no longer exported: exporting them also exported the generics, which put them back in what `library(GiottoDisk)` attaches. Dispatch is unchanged.
+
 # GiottoDisk 0.0.0.27
 
 ## changes
