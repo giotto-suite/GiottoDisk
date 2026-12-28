@@ -54,13 +54,6 @@ getArtifactDumpDir <- function() {
     normalizePath(file.path(dir, "data"), mustWork = FALSE)
 }
 
-# Scratch that is deleted after use, so no uid folder is left behind.
-.dump_scratchfile <- function() {
-    dir <- getArtifactDumpDir()
-    if (!dir.exists(dir)) dir.create(dir, recursive = TRUE)
-    tempfile(tmpdir = dir)
-}
-
 # The uid of a path in the dump's layout, <dump>/<uid>/data; NULL otherwise.
 .dump_uid <- function(path) {
     if (length(path) != 1L || !identical(basename(path), "data")) return(NULL)

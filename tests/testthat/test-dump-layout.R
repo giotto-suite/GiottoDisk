@@ -48,7 +48,7 @@ test_that("a store from elsewhere is still moved into the vault", {
     s <- sourceAdopt(src, s)
     expect_true(sourceContains(src, s))
     expect_false(identical(s@path, before))
-    expect_false(dir.exists(dirname(before)))
+    expect_false(dir.exists(before))
     expect_identical(basename(dirname(s@path)), s@uid)
 })
 
@@ -61,4 +61,17 @@ test_that("sourceWrite() leaves nothing in the dump", {
     expect_true(sourceContains(src, st))
     expect_identical(basename(dirname(st@path)), st@uid)
     expect_length(list.files(dump), 0L)
+})
+
+test_that("sourcePrune() removes what a dump at the project leaves behind", {
+    src <- gDirSource(withr::local_tempdir())
+    withr::local_options(giottodisk.artifact_dump = getArtifactDumpDir())
+    setArtifactDumpDir(src, verbose = FALSE)
+    # scratch deletes its data and leaves its emptied <uid> folder
+    tmp <- .dump_tempfile()
+    dir.create(tmp)
+    unlink(tmp, recursive = TRUE)
+    expect_true(dir.exists(dirname(tmp)))
+    suppressMessages(sourcePrune(src))
+    expect_false(dir.exists(dirname(tmp)))
 })

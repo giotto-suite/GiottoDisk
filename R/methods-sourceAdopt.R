@@ -170,13 +170,6 @@ setMethod("sourceAdopt", signature("gDirSource", "fileStore"),
     # a store written into the vault's layout (a dump at the project) stays put
     if (!identical(normalizePath(old_path), unname(new_path))) {
         .move_path(old_path, new_path)
-        # and its emptied <dump>/<uid> folder goes with it
-        if (!is.null(.dump_uid(old_path))) {
-            d <- dirname(old_path)
-            if (!length(list.files(d, all.files = TRUE, no.. = TRUE))) {
-                unlink(d, recursive = TRUE)
-            }
-        }
     }
     store@path <- unname(new_path)
     hash <- .hash(storeRead(.store_nostate(store)))

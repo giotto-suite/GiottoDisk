@@ -27,7 +27,7 @@ setMethod("analyzeData",
             on.exit(unlink(prep$tmp, recursive = TRUE), add = TRUE)
             m <- .pe_smooth_moments(prep, x@feat_ids)
         } else {
-            tmp <- .dump_scratchfile()
+            tmp <- .dump_tempfile()
             on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
             pe <- storeWrite(parquetExprStore(path = tmp), x)
             m <- .pe_gram_pass(pe, length(pe@feat_ids))
