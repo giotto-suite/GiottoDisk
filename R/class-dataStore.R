@@ -256,7 +256,9 @@ storeCreate <- function(path = .dump_tempfile(), type = "parquet", ...) {
 
 setMethod("initialize", signature("fileStore"), function(.Object, ...) {
     .Object <- callNextMethod(.Object, ...)
-    if (length(.Object@uid) == 0L) .Object@uid <- .make_uid()
+    if (length(.Object@uid) == 0L) {
+        .Object@uid <- .dump_uid(.Object@path) %||% .make_uid()
+    }
     .Object
 })
 

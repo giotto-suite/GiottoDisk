@@ -341,7 +341,7 @@ NULL
 # close.
 .ingest_spill_iterator <- function(produce, n_chunks, n_buckets, finish, max_rows) {
     b <- NULL  # data.table var
-    spill <- .dump_tempfile()
+    spill <- .dump_scratchfile()
     spilled <- FALSE
     groups <- list()
     g_i <- 0L

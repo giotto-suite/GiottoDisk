@@ -228,7 +228,7 @@ NULL
         # never again -- a window narrower than a BFS layer keeps failing the
         # locality test, but the order cannot get more local than this)
         ord <- .pairs_bfs_order(pairs, n_cells)
-        tmp <- .dump_tempfile()
+        tmp <- .dump_scratchfile()
         on.exit(unlink(tmp, recursive = TRUE), add = TRUE)
         sorted <- .pe_rewrite_cell_order(pe, ord, tmp)
         np <- integer(n_cells)

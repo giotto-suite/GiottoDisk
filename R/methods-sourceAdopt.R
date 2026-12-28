@@ -167,8 +167,18 @@ setMethod("sourceAdopt", signature("gDirSource", "fileStore"),
     old_path <- store@path
     uid <- store@uid
     new_path <- .gdsrc_allocate_artifact_dir(src@path, uid = uid, create = TRUE)
-    .move_path(old_path, new_path)
-    store@path <- new_path
+    # a store written into the vault's layout (a dump at the project) stays put
+    if (!identical(normalizePath(old_path), unname(new_path))) {
+        .move_path(old_path, new_path)
+        # and its emptied <dump>/<uid> folder goes with it
+        if (!is.null(.dump_uid(old_path))) {
+            d <- dirname(old_path)
+            if (!length(list.files(d, all.files = TRUE, no.. = TRUE))) {
+                unlink(d, recursive = TRUE)
+            }
+        }
+    }
+    store@path <- unname(new_path)
     hash <- .hash(storeRead(.store_nostate(store)))
     .gdsrc_json_add_artifact(src@path,
         store_type = class(store),

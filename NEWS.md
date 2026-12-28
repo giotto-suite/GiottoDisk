@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.30
+
+## changes
+- A store created in the artifact dump is written at `<dump>/<uid>/data`, the vault's layout. With the dump pointed at a project (`setArtifactDumpDir(gsrc)`), saving registers the store where it is instead of moving it, so its path does not change.
+
 # GiottoDisk 0.0.0.27
 
 ## changes

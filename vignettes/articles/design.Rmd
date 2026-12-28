@@ -732,10 +732,12 @@ location immediately — adoption becomes a pure registration step with no file
 movement. The vault persists across R sessions (important for NFS/HPC
 environments where jobs end but project directories survive).
 
-**Vault-resident adoption**: when the dump is the vault, `sourceAdopt` detects
-the path is already vault-resident, extracts the uid via
-`basename(dirname(path))`, checks `src[uid]`, and writes a manifest entry if
-missing — no file movement.
+**Vault-resident adoption**: a store created in the dump is written in the
+vault's layout, `<dump>/<uid>/data`, and takes its uid from that path, so
+wherever the dump points the layout is the same. When the dump is the vault,
+the store is already at the path the vault would allocate for its uid:
+`sourceAdopt` writes a manifest entry and moves nothing. Scratch that is
+deleted after use is written outside this layout.
 
 **Default `tempdir()` dump**: session-scoped, cleaned by the OS on session end.
 Suitable for local interactive use. Unadopted artifacts are lost if the session

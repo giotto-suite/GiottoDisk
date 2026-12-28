@@ -60,7 +60,7 @@ setMethod("processData",
     rm(M1)
     invisible(gc(verbose = FALSE))
 
-    tmp <- .dump_tempfile()
+    tmp <- .dump_scratchfile()
     src <- if (local) {
         storeWrite(parquetExprStore(path = tmp), x)
     } else {
