@@ -1,3 +1,8 @@
+# GiottoDisk 0.0.0.31
+
+## changes
+- Cell statistics, `colSums()`, filtering and library-size normalization are faster on stores with many cells. Results are unchanged.
+
 # GiottoDisk 0.0.0.27
 
 ## changes
