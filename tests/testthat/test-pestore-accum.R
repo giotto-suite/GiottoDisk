@@ -123,3 +123,21 @@ test_that("wsum sums value * w over the codes a weighted by_cell lists", {
     expect_equal(got$wsum, ref[cbind(got$pos, got$k)])
     expect_error(.pe_accum_raw(pe, stats = "wsum"), "needs a `by_cell`")
 })
+
+test_that(".pe_fold_by folds max by max and every other statistic by sum", {
+    d <- data.table::data.table(
+        pos = c(3L, 1L, 3L, 2L, 1L, 3L), k = c(1L, 1L, 2L, 1L, 1L, 1L),
+        sum = c(1.5, 2, 3, 4, 5, NA), max = c(-1, -5, 7, 0, -2, 3),
+        nnz = c(1, 2, 3, 4, 5, 6))
+    before <- data.table::copy(d)
+
+    # groups in order of first appearance, columns in the order asked for
+    expect_equal(.pe_fold_by(d, "pos", c("sum", "max", "nnz")),
+        data.table::data.table(pos = c(3L, 1L, 2L),
+            sum = c(NA, 7, 4), max = c(7, -2, 0), nnz = c(10, 7, 4)))
+    expect_equal(.pe_fold_by(d, c("pos", "k"), c("max", "nnz")),
+        data.table::data.table(pos = c(3L, 1L, 3L, 2L), k = c(1L, 1L, 2L, 1L),
+            max = c(3, -2, 7, 0), nnz = c(7, 7, 3, 4)))
+    expect_equal(nrow(.pe_fold_by(d[0L], "pos", "sum")), 0L)
+    expect_equal(d, before)
+})

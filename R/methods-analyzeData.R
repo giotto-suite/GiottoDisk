@@ -583,10 +583,17 @@ setMethod("analyzeData",
 # Combine rows that share `by`, per statistic: `max` by max, every other
 # accumulator by sum. The one place that knows how each statistic folds, so a
 # window boundary or a substore boundary cannot fold one the wrong way.
+#
+# `j` is built as plain `list(<stat> = sum(<stat>), ...)`, which data.table
+# runs in compiled code. A closure over `.SD` is called once per group, and on
+# the cell axis every cell is a group.
 .pe_fold_by <- function(dt, by, cols) {
-    fns <- lapply(cols, function(nm) if (identical(nm, "max")) max else sum)
-    names(fns) <- cols
-    dt[, Map(function(f, v) f(v), fns, .SD), by = by, .SDcols = cols]
+    j <- lapply(cols, function(nm) {
+        call(if (identical(nm, "max")) "max" else "sum", as.name(nm))
+    })
+    names(j) <- cols
+    j <- as.call(c(quote(list), j))
+    eval(substitute(dt[, J, by = by], list(J = j)))
 }
 
 # Window for the chunked R-side pass. Not `.exprbase_chunk_size()`: this pass
