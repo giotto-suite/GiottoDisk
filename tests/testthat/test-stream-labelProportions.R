@@ -29,7 +29,7 @@
 test_that("disk method matches in-mem igraph reference (unweighted, alpha = 1)", {
     fx <- .lp_fixture(directed = FALSE, with_weight = TRUE)
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     labs <- .lp_labels(fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",
@@ -50,7 +50,7 @@ test_that("disk method matches in-mem igraph reference (unweighted, alpha = 1)",
 test_that("disk method matches in-mem reference (weighted, alpha = 1)", {
     fx <- .lp_fixture(directed = FALSE, with_weight = TRUE)
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     labs <- .lp_labels(fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",
@@ -70,7 +70,7 @@ test_that("disk method matches in-mem reference (weighted, alpha = 1)", {
 test_that("disk method matches reference (weighted, alpha = 0 → no self)", {
     fx <- .lp_fixture(directed = FALSE, with_weight = TRUE)
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     labs <- .lp_labels(fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",
@@ -90,7 +90,7 @@ test_that("disk method matches reference (weighted, alpha = 0 → no self)", {
 test_that("disk method matches reference (weighted, alpha = 0.5)", {
     fx <- .lp_fixture(directed = FALSE, with_weight = TRUE)
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     labs <- .lp_labels(fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",
@@ -110,7 +110,7 @@ test_that("disk method matches reference (weighted, alpha = 0.5)", {
 test_that("disk method errors without labels", {
     fx <- .lp_fixture()
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",
         group_method = "spatialnetwork"
@@ -134,7 +134,7 @@ test_that("parquetGeomBase stub errors with a clear not-yet-supported message", 
 test_that("disk method warns + falls back to adjacency when weights=TRUE but no weight col", {
     fx <- .lp_fixture(with_weight = FALSE)
     s  <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                     fx$g, type = "sNN")
+                     fx$g)
     labs <- .lp_labels(fx$g)
     p <- GiottoClass::labelProportionsParam(
         labels = "celltype",

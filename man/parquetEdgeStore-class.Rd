@@ -65,8 +65,6 @@ for none.}
 \item{\code{node_idx}}{integer. The vertex selection of a subset view; empty
 for none.}
 
-\item{\code{type}}{character. One of "kNN", "sNN", "spatial".}
-
 \item{\code{directed}}{logical. \code{TRUE}: edges as written (kNN); \code{FALSE}: each
 undirected pair once.}
 }}

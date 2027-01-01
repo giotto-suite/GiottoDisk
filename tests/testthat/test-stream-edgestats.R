@@ -13,7 +13,7 @@
     net <- data.frame(from = ids[e$a], to = ids[e$b],
                       weight = round(runif(nrow(e), 0.5, 2), 3))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-        data.table::as.data.table(net), type = "sNN", directed = FALSE)
+        data.table::as.data.table(net), directed = FALSE)
     list(m = m, net = net, store = s)
 }
 .es_pe <- function(m) {
@@ -104,7 +104,7 @@ test_that("a directed store's mutual pairs count once, at their mean weight", {
     both <- data.table::rbindlist(list(f$net,
         data.frame(from = f$net$to, to = f$net$from, weight = f$net$weight * 3)))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), both,
-        type = "kNN", directed = TRUE)
+        directed = TRUE)
     mean_w <- f$net
     mean_w$weight <- f$net$weight * 2
     pe <- .es_pe(f$m)
