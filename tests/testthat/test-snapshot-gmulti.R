@@ -133,6 +133,65 @@ test_that("a giottoMulti's own networks go to its project, tagged by its snapsho
 })
 
 
+test_that("a giottoMulti snapshot file leaves out the samples it saved apart", {
+    td <- tempfile("multi_twopart_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    mg <- .mk_test_multi(td)
+    mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
+
+    stored <- .load_serialized(.snap_file(mg@source@path, "snap_v1"))
+    expect_length(stored@objects, 0L)
+    rec <- attr(stored, "gdsrc_samples")
+    expect_identical(rec$order, c("s1", "s2"))
+    expect_identical(vapply(rec$snapshots, `[[`, "", "tag"),
+        vapply(mg@objects, .gdsrc_obj_snapshot, ""))
+
+    # read back from the sample snapshots, in order, as they were saved
+    mg2 <- snapshotLoad(mg@source, name = "snap_v1")
+    expect_null(attr(mg2, "gdsrc_samples"))
+    expect_identical(names(mg2@objects), c("s1", "s2"))
+    expect_identical(lapply(mg2@objects, GiottoClass::objUID),
+        lapply(mg@objects, GiottoClass::objUID))
+    expect_identical(GiottoClass::spatIDs(mg2), GiottoClass::spatIDs(mg))
+    expect_identical(.gdsrc_obj_snapshot(mg2),
+        snapshotInfo(mg@source, name = "snap_v1")$tag)
+})
+
+
+test_that("a sample snapshot a multi holds is deleted only with the multi", {
+    td <- tempfile("multi_guard_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    # samples in the multi's own project, where the multi is seen
+    g1 <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    g2 <- GiottoData::loadGiottoMini("visium", verbose = FALSE)
+    src <- gDirSource(file.path(td, "proj"))
+    g1@source <- src; g2@source <- src
+    mg <- GiottoClass::createGiottoMulti(list(s1 = g1, s2 = g2), source = src)
+    mg <- snapshotSave(src, mg, name = "snap_v1", verbose = FALSE)
+
+    expect_error(snapshotDelete(src, "snap_v1_s1"),
+        "giottoMulti snapshot 'snap_v1'")
+    expect_true(file.exists(.snap_file(src@path, "snap_v1_s1")))
+    snapshotDelete(src, "snap_v1")
+    expect_length(.gdsrc_snapshot_names(.snap_gsdir(src@path)), 0L)
+})
+
+
+test_that("a multi whose sample snapshot is gone fails to load, naming it", {
+    td <- tempfile("multi_gone_"); dir.create(td)
+    on.exit(unlink(td, recursive = TRUE), add = TRUE)
+
+    mg <- .mk_test_multi(td)
+    mg <- snapshotSave(mg@source, mg, name = "snap_v1", verbose = FALSE)
+    # the sample lives in another project, where the multi is not seen
+    snapshotDelete(mg@objects$s2@source, "snap_v1_s2")
+    expect_error(snapshotLoad(mg@source, name = "snap_v1"),
+        "sample 's2' of this giottoMulti is saved as snapshot")
+})
+
+
 test_that("snapshotLoad reconstitutes the giottoMulti with children intact", {
     td <- tempfile("multi_load_"); dir.create(td)
     on.exit(unlink(td, recursive = TRUE), add = TRUE)
@@ -169,6 +228,9 @@ test_that("snapshotSave on a multi with in-memory child writes only the multi sn
 
     expect_length(.gdsrc_snapshot_names(.snap_gsdir(mg@source@path)), 1L)
     expect_length(snapshotInfo(mg@source)$members[[1]], 0L)
+    # a sample held in memory stays in the multi's snapshot
+    mg2 <- snapshotLoad(mg@source)
+    expect_identical(names(mg2@objects), "only")
 
     # No per-child vault created since child has no @source
     expect_false(dir.exists(file.path(td, "only_proj")))
