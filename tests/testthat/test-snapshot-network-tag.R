@@ -17,11 +17,11 @@ skip_if_not_installed("GiottoData")
     g
 }
 
-.attach_pes_to_nn_network <- function(g, slot_name = "sNN.pca", type = "sNN") {
+.attach_pes_to_nn_network <- function(g, slot_name = "sNN.pca") {
     nn <- GiottoClass::getNearestNetwork(g, name = slot_name,
         output = "nnNetObj")
     stopifnot(inherits(nn@network, "igraph"))
-    pes <- sourceWrite(g@source, nn@network, type = type)
+    pes <- sourceWrite(g@source, nn@network)
     nn@network <- pes
     g@nn_network[["cell"]][["rna"]][[slot_name]] <- nn
     list(g = g, pes = pes)
@@ -59,7 +59,7 @@ test_that("snapshotSave tags parquetEdgeStore (spatial_network) with snapshot na
         output = "spatialNetworkObj")
     skip_if_not(inherits(sn@network, "igraph"),
         "Spatial network on mini fixture is not igraph-backed")
-    pes <- sourceWrite(g@source, sn@network, type = "spatial")
+    pes <- sourceWrite(g@source, sn@network)
     sn@network <- pes
     g@spatial_network[["cell"]][["Delaunay_network"]] <- sn
 

@@ -19,7 +19,7 @@
         weight = c(1, 2, 3, 4)
     )
     storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
 }
 
 .fp_src <- function() {

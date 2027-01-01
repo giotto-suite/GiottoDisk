@@ -1,3 +1,9 @@
+# GiottoDisk 0.0.0.31
+
+## changes
+- `parquetEdgeStore` no longer has a `type`: a store holds edges and whether they are directed, and the network object holding it says what kind it is. Writing one takes no `type`, and existing projects load as before.
+- `h5adEdgeInput()` takes `weight_fun`, as the network params do. By default a graph whose distances are named "spatial" is weighted `1 / distance` and others `1 / (1 + distance)`, which the `type` of the write used to choose.
+
 # GiottoDisk 0.0.0.29
 
 ## changes

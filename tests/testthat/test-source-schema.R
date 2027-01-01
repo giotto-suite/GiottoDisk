@@ -260,7 +260,7 @@ describe("sourceUpdate", {
         on.exit(unlink(td, recursive = TRUE), add = TRUE)
         src <- gDirSource(td)
         g <- igraph::make_graph(c("a", "b", "b", "c"), directed = FALSE)
-        net <- sourceWrite(src, g, type = "spatial")
+        net <- sourceWrite(src, g)
         before <- storeRead(net, output = "tibble")
         # as a v4 GiottoDisk wrote it: one flat file each for edges and nodes
         part <- file.path(net@path, "edges", paste0("source_id=", net@uid))

@@ -115,6 +115,7 @@ make_h5ad <- function(n_obs = 60L, n_var = 25L, format = "csr", seed = 1L) {
     .w_sparse(op, "distances", dist_m, "csr")
     .w_sparse(op, "connectivities", conn, "csr")
     .w_sparse(op, "spatial_connectivities", conn, "csr")
+    .w_sparse(op, "spatial_distances", dist_m, "csr")
     un <- h5$create_group("uns")
     nbg <- un$create_group("neighbors")
     nbg[["connectivities_key"]] <- "connectivities"

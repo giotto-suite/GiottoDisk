@@ -7,7 +7,7 @@
     storeWrite(storeCreate(type = "parquetEdgeStore"),
         edgeDTInput(dt, weight_col = if (!is.null(weight)) "weight",
             nodes = nodes),
-        type = "spatial", ...)
+        ...)
 }
 
 .ue_pair <- function() {

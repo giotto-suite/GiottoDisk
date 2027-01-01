@@ -8,7 +8,8 @@ h5adEdgeInput(
   h5ad_path,
   connectivities_key = NULL,
   distances_key = NULL,
-  batch_records = NULL
+  batch_records = NULL,
+  weight_fun = NULL
 )
 }
 \arguments{
@@ -19,6 +20,11 @@ h5adEdgeInput(
 
 \item{batch_records}{numeric or NULL. Edges per batch, sized as in
 \code{\link[=h5adInput]{h5adInput()}}.}
+
+\item{weight_fun}{function mapping distance to weight, as in
+\code{\link[GiottoClass:kNNNetworkParam]{GiottoClass::kNNNetworkParam()}}. \code{NULL} (default) uses Giotto's rule for
+the kind of graph: \code{1 / distance} when \code{distances_key} contains
+"spatial", else \code{1 / (1 + distance)}.}
 }
 \value{
 An \code{h5adEdgeInput} object.
