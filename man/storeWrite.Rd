@@ -24,7 +24,6 @@
 \S4method{storeWrite}{parquetEdgeStore,edgeInput}(
   store,
   data,
-  type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   node_universe = NULL,
   node_attrs = NULL,
@@ -34,7 +33,6 @@
 \S4method{storeWrite}{parquetEdgeStore,data.table}(
   store,
   data,
-  type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   node_universe = NULL,
   node_attrs = NULL,
@@ -44,7 +42,6 @@
 \S4method{storeWrite}{parquetEdgeStore,igraph}(
   store,
   data,
-  type = c("kNN", "sNN", "spatial"),
   directed = NULL,
   node_universe = NULL,
   node_attrs = NULL,
@@ -67,13 +64,7 @@
 
 \S4method{storeWrite}{parquetExprStore,exprInput}(store, data, ...)
 
-\S4method{storeWrite}{parquetEdgeStore,h5adEdgeInput}(
-  store,
-  data,
-  type = c("kNN", "sNN", "spatial"),
-  directed = data@params$directed,
-  ...
-)
+\S4method{storeWrite}{parquetEdgeStore,h5adEdgeInput}(store, data, directed = data@params$directed, ...)
 
 \S4method{storeWrite}{parquetExprStore,parquetExprStore}(store, data, ...)
 

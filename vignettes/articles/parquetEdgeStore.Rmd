@@ -53,7 +53,7 @@ the call here with a `storeWrite` of the in-mem igraph, which is what
 #   edge_store <- createNetwork(pca, param = p)
 edge_store <- storeWrite(
     storeCreate(type = "parquetEdgeStore"),
-    ig, type = "sNN"
+    ig
 )
 edge_store
 ```
@@ -241,7 +241,7 @@ ig_dir <- igraph::make_graph(c("a","b","b","c","c","a","d","a"),
                              directed = TRUE)
 store_dir <- storeWrite(
     storeCreate(type = "parquetEdgeStore"),
-    ig_dir, type = "kNN"
+    ig_dir
 )
 storeRead(store_dir["a", "b"], output = "tibble")
 storeRead(store_dir["b", "a"], output = "tibble")  # empty: no b->a
@@ -275,7 +275,7 @@ They are read only when asked for, and a subset narrows them with its nodes:
 g <- igraph::make_ring(4)
 igraph::V(g)$name <- c("c1", "c2", "c3", "c4")
 igraph::V(g)$kdist <- c(1.2, 0.8, 1.5, 0.9)
-ring <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "spatial")
+ring <- storeWrite(storeCreate(type = "parquetEdgeStore"), g)
 storeRead(ring, output = "nodes")
 storeRead(ring[c("c1", "c2")], output = "nodes")
 igraph::V(storeRead(ring, output = "igraph", minimal = FALSE))$kdist
@@ -298,7 +298,6 @@ small_dt <- data.table::data.table(
 s <- storeWrite(
     storeCreate(type = "parquetEdgeStore"),
     small_dt,
-    type = "spatial",
     directed = FALSE,
     node_universe = c("v1", "v2", "v3", "v4", "v5")
 )
@@ -321,10 +320,9 @@ merge.
 
 ```{r union}
 s1 <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-    data.table::data.table(from = c("a::1", "a::2"), to = c("a::2", "a::3")),
-    type = "spatial")
+    data.table::data.table(from = c("a::1", "a::2"), to = c("a::2", "a::3")))
 s2 <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-    data.table::data.table(from = "b::1", to = "b::2"), type = "spatial")
+    data.table::data.table(from = "b::1", to = "b::2"))
 u <- rbind2(s1, s2)
 storeRead(u, output = "tibble")
 storeRead(u[c("a::1", "a::2", "b::1")], output = "tibble")
@@ -363,7 +361,7 @@ without going through `createNetwork()`:
 # From an in-memory igraph (no marker class needed)
 store_from_igraph <- storeWrite(
     storeCreate(type = "parquetEdgeStore"),
-    ig, type = "sNN"
+    ig
 )
 store_from_igraph
 ```
@@ -377,7 +375,7 @@ my_dt <- data.table::data.table(
 )
 inp <- edgeDTInput(my_dt, from_col = "src", to_col = "dst", weight_col = "w")
 storeWrite(storeCreate(type = "parquetEdgeStore"), inp,
-           type = "kNN", directed = TRUE)
+           directed = TRUE)
 ```
 
 These input markers are escape hatches — the primary path for

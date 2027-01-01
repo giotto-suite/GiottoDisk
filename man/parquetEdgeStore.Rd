@@ -6,7 +6,6 @@
 \usage{
 parquetEdgeStore(
   path = .dump_tempfile(),
-  type = c("kNN", "sNN", "spatial"),
   directed = FALSE,
   n_edges = NA_real_,
   ...
@@ -16,8 +15,6 @@ parquetEdgeStore(
 \item{path}{character. Path to the store root directory. May not
 exist yet; \code{\link[=storeWrite]{storeWrite()}} creates it. Edge parquets are written into
 \verb{<path>/edges/}.}
-
-\item{type}{character. Network type ("kNN" / "sNN" / "spatial").}
 
 \item{directed}{logical. \code{TRUE} for a directed network (kNN), \code{FALSE}
 (default) for an undirected one stored once per pair.}

@@ -84,7 +84,7 @@ test_that("the kNN streams without self-loops, weighted 1 / (1 + distance), conn
     fx <- make_h5ad()
     inp <- h5adEdgeInput(fx$path, connectivities_key = "connectivities",
         distances_key = "distances", batch_records = 20)
-    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge", type = "kNN")
+    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge")
     expect_true(st@directed)
     expect_identical(st@n_edges, as.numeric(length(fx$nb)))
     expect_gt(length(list.files(file.path(st@path, "edges",
@@ -102,7 +102,7 @@ test_that("the kNN streams without self-loops, weighted 1 / (1 + distance), conn
 
     # same edges through the in-memory writer give the same store contents
     ref <- sourceWrite(gsrc, edgeDTInput(want, weight_col = "weight",
-        distance_col = "distance"), store_type = "parquetEdge", type = "kNN")
+        distance_col = "distance"), store_type = "parquetEdge")
     ref_dt <- data.table::as.data.table(storeRead(ref, output = "tibble"))
     data.table::setnames(ref_dt, c("from_id", "to_id"), c("from", "to"))
     data.table::setorder(ref_dt, from, to)
@@ -110,19 +110,31 @@ test_that("the kNN streams without self-loops, weighted 1 / (1 + distance), conn
                  ref_dt[, .(from, to, weight, distance)])
 })
 
-test_that("a spatial graph with distances is weighted 1 / distance", {
+test_that("the distances' name picks the weights, unless weight_fun is given", {
     fx <- make_h5ad()
-    inp <- h5adEdgeInput(fx$path, distances_key = "distances")
-    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge", type = "spatial")
-    e <- data.table::setDT(dplyr::collect(arrow::open_dataset(file.path(st@path, "edges"))))
+    edges <- function(key, ...) {
+        st <- sourceWrite(gsrc, h5adEdgeInput(fx$path, distances_key = key,
+            ...), store_type = "parquetEdge")
+        data.table::setDT(dplyr::collect(
+            arrow::open_dataset(file.path(st@path, "edges"))))
+    }
+    e <- edges("spatial_distances")
     expect_equal(e$weight, 1 / e$distance)
     expect_false("connectivity" %in% names(e))
+    e <- edges("distances")
+    expect_equal(e$weight, 1 / (1 + e$distance))
+    e <- edges("distances", weight_fun = function(d) exp(-d))
+    expect_equal(e$weight, exp(-e$distance))
+    # the argument that used to pick them is refused, not ignored
+    expect_error(sourceWrite(gsrc, h5adEdgeInput(fx$path,
+        distances_key = "distances"), store_type = "parquetEdge",
+        type = "spatial"), "weight_fun")
 })
 
 test_that("a connectivities-only graph is undirected, upper triangle", {
     fx <- make_h5ad()
     inp <- h5adEdgeInput(fx$path, connectivities_key = "spatial_connectivities")
-    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge", type = "spatial",
+    st <- sourceWrite(gsrc, inp, store_type = "parquetEdge",
         directed = inp@params$directed)
     expect_false(st@directed)
     up <- methods::as(Matrix::triu(fx$conn, 1), "TsparseMatrix")

@@ -10,7 +10,7 @@
   src,
   x,
   name = format(Sys.time(), "\%Y\%m\%d_giottosave"),
-  method = c("rds", "qs2"),
+  method = c("auto", "qs2", "rds"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -29,7 +29,7 @@
   src,
   x,
   name = format(Sys.time(), "\%Y\%m\%d_giottosave"),
-  method = c("rds", "qs2"),
+  method = c("auto", "qs2", "rds"),
   method_params = list(),
   overwrite = FALSE,
   export_image = TRUE,
@@ -50,7 +50,11 @@ and save formats for a managed Giotto backend.}
 
 \item{x}{\code{giotto} object to write}
 
-\item{method}{\code{character}, \code{"rds"} (default) or \code{"qs2"}.}
+\item{method}{\code{character}, \code{"auto"} (default), \code{"qs2"} or \code{"rds"}.
+\code{"auto"} writes \code{qs2} when the qs2 package is installed and RDS
+otherwise. \code{qs2} writes and reads several times faster, on
+\code{\link[GiottoUtils:determine_cores]{GiottoUtils::determine_cores()}} threads (set with
+\code{options(giotto.cores =)}) unless \code{method_params} sets \code{nthreads}.}
 
 \item{method_params}{\code{list} (optional) list of additional named params for
 save method.}
@@ -99,3 +103,13 @@ Register a gobject snapshot into the source
 What the save records about itself (all but the object) is
 written beside it as \code{snapshot.json} and listed by \code{\link[=snapshotInfo]{snapshotInfo()}}.
 }
+\section{giottoMulti}{
+
+Each sample with a source is saved as its own snapshot,
+\verb{<name>_<sample>}, in its own project, and the multi's snapshot holds the
+multi without those samples; \code{\link[=snapshotLoad]{snapshotLoad()}} reads them back from their
+snapshots. A sample held in memory stays in the multi's snapshot.
+\code{\link[=snapshotDelete]{snapshotDelete()}} on the multi deletes its sample snapshots, and refuses
+to delete a sample snapshot that a multi in the same project still holds.
+}
+

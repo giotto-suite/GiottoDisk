@@ -70,7 +70,6 @@ NULL
 #'   for none.
 #' @slot node_idx integer. The vertex selection of a subset view; empty
 #'   for none.
-#' @slot type character. One of "kNN", "sNN", "spatial".
 #' @slot directed logical. `TRUE`: edges as written (kNN); `FALSE`: each
 #'   undirected pair once.
 #' @family store types
@@ -85,7 +84,6 @@ setClass("parquetEdgeStore",
         node_ids = "character",
         node_attrs = "character",
         node_idx = "integer",
-        type     = "character",
         directed = "logical"
     ),
     prototype = list(
@@ -94,7 +92,6 @@ setClass("parquetEdgeStore",
         node_ids = character(0),
         node_attrs = character(0),
         node_idx = integer(0),
-        type     = NA_character_,
         directed = FALSE
     )
 )
@@ -115,7 +112,6 @@ setClass("parquetEdgeStore",
 #' @param path character. Path to the store root directory. May not
 #'   exist yet; [storeWrite()] creates it. Edge parquets are written into
 #'   `<path>/edges/`.
-#' @param type character. Network type ("kNN" / "sNN" / "spatial").
 #' @param directed logical. `TRUE` for a directed network (kNN), `FALSE`
 #'   (default) for an undirected one stored once per pair.
 #' @param n_edges numeric. Edge count. Auto-counted lazily if NA.
@@ -125,16 +121,13 @@ setClass("parquetEdgeStore",
 #' @export
 parquetEdgeStore <- function(
     path     = .dump_tempfile(),
-    type     = c("kNN", "sNN", "spatial"),
     directed = FALSE,
     n_edges  = NA_real_,
     ...
 ) {
-    type <- match.arg(type)
     new("parquetEdgeStore",
         path     = path,
         n_edges  = as.numeric(n_edges),
-        type     = type,
         directed = as.logical(directed),
         ...
     )
@@ -397,12 +390,10 @@ nnSearchInput <- function(nn, cell_ids) {
 setMethod("storeWrite",
     signature(store = "parquetEdgeStore", data = "edgeInput"),
     function(store, data,
-             type = c("kNN", "sNN", "spatial"),
              directed = FALSE,
              node_universe = NULL,
              node_attrs = NULL,
              ...) {
-        type <- match.arg(type)
 
         # Coerce input -> (edges DT, node universe). Caller is expected
         # to have produced canonical edges (e.g. .undirected_unique on
@@ -431,7 +422,7 @@ setMethod("storeWrite",
 
         .edge_storewrite_core(
             store = store, edges = edges, nodes = nodes,
-            node_attrs = node_attrs, type = type, directed = directed
+            node_attrs = node_attrs, directed = directed
         )
     }
 )
@@ -448,12 +439,10 @@ setMethod("storeWrite",
 setMethod("storeWrite",
     signature(store = "parquetEdgeStore", data = "data.table"),
     function(store, data,
-             type = c("kNN", "sNN", "spatial"),
              directed = FALSE,
              node_universe = NULL,
              node_attrs = NULL,
              ...) {
-        type <- match.arg(type)
         if (!all(c("from", "to") %in% names(data))) {
             stop("[storeWrite(parquetEdgeStore, data.table)] `data` must ",
                  "have `from` and `to` columns.", call. = FALSE)
@@ -462,7 +451,7 @@ setMethod("storeWrite",
             as.character(unique(c(data$from, data$to)))
         .edge_storewrite_core(
             store = store, edges = data, nodes = nodes,
-            node_attrs = node_attrs, type = type, directed = directed
+            node_attrs = node_attrs, directed = directed
         )
     }
 )
@@ -478,12 +467,10 @@ setMethod("storeWrite",
 setMethod("storeWrite",
     signature(store = "parquetEdgeStore", data = "igraph"),
     function(store, data,
-             type = c("kNN", "sNN", "spatial"),
              directed = NULL,
              node_universe = NULL,
              node_attrs = NULL,
              ...) {
-        type <- match.arg(type)
         if (is.null(directed)) directed <- igraph::is_directed(data)
 
         edge_dt <- data.table::as.data.table(
@@ -493,7 +480,6 @@ setMethod("storeWrite",
         # not just unique(c(from, to)).
         v <- .igraph_nodes(data)
         storeWrite(store, edge_dt,
-            type = type,
             directed = directed,
             node_universe = node_universe %null% v$node_id,
             node_attrs = node_attrs %null% v$node_attrs,
@@ -511,7 +497,7 @@ setMethod("storeWrite",
 #     pure metadata — recorded on @directed for readers, never gates
 #     processing.
 .edge_storewrite_core <- function(store, edges, nodes, node_attrs = NULL,
-        type, directed) {
+        directed) {
     from <- to <- NULL  # NSE
 
     # Node i is node_ids[i]. Point networks, which would not fit here, are
@@ -535,7 +521,6 @@ setMethod("storeWrite",
     store@node_ids <- node_ids
     store@n_cells  <- as.numeric(length(node_ids))
     store@n_edges  <- as.numeric(nrow(edges))
-    store@type     <- type
     store@directed <- as.logical(directed)
     store
 }
@@ -1010,8 +995,7 @@ setMethod("nrow", signature(x = "parquetEdgeStore"), function(x) {
 })
 
 setMethod("show", signature(object = "parquetEdgeStore"), function(object) {
-    cat(sprintf("<parquetEdgeStore> type=%s directed=%s\n",
-                object@type, object@directed))
+    cat(sprintf("<parquetEdgeStore> directed=%s\n", object@directed))
     # deliberately the on-disk figures and labelled as such: `show()` is
     # reached implicitly at the prompt and should not trigger the scan that
     # the active counts would need. The pending-ops line below says the view
