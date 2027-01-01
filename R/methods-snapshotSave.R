@@ -5,7 +5,11 @@
 #' @param src `gsource` object. Used to provide default save locations
 #' and save formats for a managed Giotto backend.
 #' @param x `giotto` object to write
-#' @param method `character`, `"rds"` (default) or `"qs2"`.
+#' @param method `character`, `"auto"` (default), `"qs2"` or `"rds"`.
+#'   `"auto"` writes `qs2` when the qs2 package is installed and RDS
+#'   otherwise. `qs2` writes and reads several times faster, on
+#'   [GiottoUtils::determine_cores()] threads (set with
+#'   `options(giotto.cores =)`) unless `method_params` sets `nthreads`.
 #' @param method_params `list` (optional) list of additional named params for
 #'   save method.
 #' @param overwrite `logical` (default = FALSE). Whether to overwrite if a
@@ -33,6 +37,13 @@
 #'   save records this one as its parent. Save as `g <- snapshotSave(src,
 #'   g)`. `snapshotSave(gDirSource, giottoMulti)` captures each child's so the
 #'   multi-level object sees post-adoption file handles.
+#' @section giottoMulti:
+#'   Each sample with a source is saved as its own snapshot,
+#'   `<name>_<sample>`, in its own project, and the multi's snapshot holds the
+#'   multi without those samples; [snapshotLoad()] reads them back from their
+#'   snapshots. A sample held in memory stays in the multi's snapshot.
+#'   [snapshotDelete()] on the multi deletes its sample snapshots, and refuses
+#'   to delete a sample snapshot that a multi in the same project still holds.
 NULL
 
 #' @rdname snapshotSave
@@ -41,7 +52,7 @@ NULL
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("rds", "qs2"),
+    method = c("auto", "qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -140,7 +151,7 @@ setMethod("snapshotSave", signature("gDirSource", "giotto"), function(src, x,
 #' @export
 setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, x,
     name = format(Sys.time(), "%Y%m%d_giottosave"),
-    method = c("rds", "qs2"),
+    method = c("auto", "qs2", "rds"),
     method_params = list(),
     overwrite = FALSE,
     export_image = TRUE,
@@ -224,21 +235,31 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         giottosave = tag,
         verbose    = verbose
     )
+    vmsg(.v = verbose, "[GiottoDisk] checking multi-level network stores...")
+    x <- .ss_gdsrc_register_external_network(x,
+        giottosave = tag,
+        verbose    = verbose
+    )
 
     # Tag multi-level artifacts only — child-level uids were tagged in
-    # their respective child snapshotSave calls above. Queued before the
-    # folder exists, as for a giotto snapshot.
+    # their respective child snapshotSave calls above, and a joint union
+    # store's substores are theirs, so only what this project holds is
+    # tagged here. Queued before the folder exists, as for a giotto snapshot.
     vmsg(.v = verbose, "[GiottoDisk] tagging multi-level artifacts...")
-    .gdsrc_json_add_tags(src@path,
-        uid = .ss_gdsrc_detect_uid_matrices(x, as.data.frame(src)), tag = tag)
+    manifest <- as.data.frame(src)
+    uids <- c(.ss_gdsrc_detect_uid_matrices(x, manifest),
+        .ss_gdsrc_detect_uid_networks(x))
+    .gdsrc_json_add_tags(src@path, uid = intersect(uids, manifest$uid),
+        tag = tag)
 
-    # Write the multi-level .rds. Children are embedded with their
-    # (post-adoption) file handles; loading the multi .rds reconstitutes
-    # the whole federation without needing a separate manifest.
+    # Write the multi without the children saved above: each is in its own
+    # snapshot, which snapshotLoad() reads back by tag. Sidecars still
+    # describe the whole multi.
     vmsg(.v = verbose, "[GiottoDisk] writing multi snapshot")
     .gdsrc_obj_snapshot(x) <- tag
     .ss_gdsrc_write_snapshot(x, gsdir = gsdir, tag = tag,
-        method = method, method_params = method_params, info = info
+        method = method, method_params = method_params, info = info,
+        stored = .gm_strip_samples(x, members)
     )
 
     # an overwrite: older snapshots of this name go once this one is in place
@@ -262,9 +283,21 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
     return(raster_object)
 }
 
+# The subobjects in `slot`. `[[` on a giottoMulti selects a child, so a
+# multi's own (joint) subobjects are read off the slot.
+.ss_subobjects <- function(gobject, slot) {
+    if (!inherits(gobject, "giottoMulti")) return(gobject[[slot]])
+    leaves <- function(x) {
+        if (is.null(x)) return(list())
+        if (!is.list(x)) return(list(x))
+        unlist(lapply(unname(x), leaves), recursive = FALSE)
+    }
+    leaves(methods::slot(gobject, slot))
+}
+
 .ss_gdsrc_register_external_expr <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
-    data_list <- gobject[["expression"]]
+    data_list <- .ss_subobjects(gobject, "expression")
     for (x_i in data_list) {
         mat <- x_i[]
         if (!inherits(mat, "IterableMatrix")) next
@@ -407,7 +440,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 .ss_gdsrc_detect_uid_networks <- function(gobject) {
     uids <- c()
     for (slot in c("nn_network", "spatial_network")) {
-        net_list <- gobject[[slot]]
+        net_list <- .ss_subobjects(gobject, slot)
         for (net_obj in net_list) {
             net <- net_obj@network
             if (!inherits(net, "dataStore")) next
@@ -516,13 +549,14 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 # sourceWrite(gDirSource, igraph) → network is already vault-resident
 # before snapshotSave runs. This helper covers the rarer case where a
 # parquetEdgeStore was attached externally (e.g. constructed manually,
-# or moved between projects). Walks both @nn_network and
-# @spatial_network slots uniformly.
+# or moved between projects): data already on disk elsewhere is adopted at
+# save, while data in memory is written when it is set. Walks both
+# @nn_network and @spatial_network slots uniformly.
 .ss_gdsrc_register_external_network <- function(gobject, giottosave, verbose = NULL) {
     src <- gobject@source
 
     for (slot in c("nn_network", "spatial_network")) {
-        net_list <- gobject[[slot]]
+        net_list <- .ss_subobjects(gobject, slot)
         for (net_obj in net_list) {
             net <- net_obj@network
             if (!inherits(net, "dataStore")) next
@@ -602,7 +636,7 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 .ss_gdsrc_detect_uid_matrices <- function(gobject, manifest) {
     tracked_classes <- c("IterableMatrix", "HDF5Array",
                          "parquetExprStore", "unionParquetExprStore")
-    mat_list <- gobject[["expression"]]
+    mat_list <- .ss_subobjects(gobject, "expression")
 
     is_tracked_class <- vapply(mat_list,
         function(x) inherits(x[], tracked_classes),
@@ -652,13 +686,15 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 }
 
 # staged inside giottosave/ so the final rename stays on one filesystem
+# `stored` is what the object file holds, when not `x` itself (a multi
+# without its separately saved samples); sidecars always describe `x`.
 .ss_gdsrc_write_snapshot <- function(x, gsdir, tag, method, method_params,
-    info) {
+    info, stored = x) {
     stage <- file.path(gsdir, paste0(".staging_", tag))
     dir.create(stage)
     on.exit(unlink(stage, recursive = TRUE, force = TRUE), add = TRUE)
 
-    .save_serialized(x, file.path(stage, .gdsrc_snapshot_objfile(method)),
+    .save_serialized(stored, file.path(stage, .gdsrc_snapshot_objfile(method)),
         method, method_params
     )
     .ss_gdsrc_write_sidecars(x, stage)
@@ -667,6 +703,22 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         stop("[snapshotSave] save failed\n", call. = FALSE)
     }
     invisible(file.path(gsdir, tag))
+}
+
+# The multi as its snapshot file holds it: the samples saved as their own
+# snapshots (`members`, sample name to tag) are left out, and recorded with
+# their sources and the sample order so snapshotLoad() can read them back.
+# A sample held in memory has no snapshot and stays.
+.gm_strip_samples <- function(x, members) {
+    saved <- names(members)
+    if (!length(saved)) return(x)
+    attr(x, "gdsrc_samples") <- list(
+        order = names(x@objects),
+        snapshots = lapply(stats::setNames(saved, saved), function(nm) list(
+            tag = members[[nm]], source = x@objects[[nm]]@source))
+    )
+    x@objects <- x@objects[setdiff(names(x@objects), saved)]
+    x
 }
 
 # every snapshot of `name` other than `keep`, deleted the way
@@ -692,8 +744,13 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
 
 # Save method, lower-cased. The first element is taken so that a caller's
 # unresolved default vector resolves as match.arg() resolves a default.
+# "auto", or NULL from a caller that left the choice to GiottoDisk: qs2 when
+# it is installed, else RDS
 .snapshot_method <- function(method) {
-    match.arg(tolower(method[1L]), choices = c("rds", "qs2"))
+    method <- if (is.null(method)) "auto" else tolower(method[1L])
+    method <- match.arg(method, choices = c("auto", "rds", "qs2"))
+    if (method != "auto") return(method)
+    if (requireNamespace("qs2", quietly = TRUE)) "qs2" else "rds"
 }
 
 .save_serialized <- function(x, file, method, method_params = list()) {
@@ -701,8 +758,10 @@ setMethod("snapshotSave", signature("gDirSource", "giottoMulti"), function(src, 
         "rds" = do.call(saveRDS, c(list(object = x, file = file), method_params)),
         "qs2" = {
             package_check(pkg_name = "qs2", repository = "CRAN")
-            qs_save_fun <- get("qs_save", asNamespace("qs2"))
-            do.call(qs_save_fun, c(list(object = x, file = file), method_params))
+            method_params$nthreads <- method_params$nthreads %||%
+                GiottoUtils::determine_cores()
+            do.call(qs2::qs_save, c(list(object = x, file = file),
+                method_params))
         }
     )
 }

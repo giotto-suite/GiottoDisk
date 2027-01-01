@@ -19,7 +19,7 @@
     )
     dt <- unique(dt)
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE
+        directed = FALSE
     )
     lab <- stats::setNames(sample(c("A", "B", "C"), n, TRUE), ids)
     list(store = s, lab = lab)

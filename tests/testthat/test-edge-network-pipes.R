@@ -8,7 +8,7 @@
     dt <- data.table::data.table(from = ids, to = ids[c(2:n, 1L)],
         weight = runif(n))
     storeWrite(storeCreate(type = "parquetEdgeStore"),
-        edgeDTInput(dt, weight_col = "weight"), type = "spatial")
+        edgeDTInput(dt, weight_col = "weight"))
 }
 
 .pipe_union <- function(ids) {

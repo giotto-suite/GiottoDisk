@@ -12,7 +12,7 @@
         weight = c(0.5, 1.5, 2, 3)
     )
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
     list(store = s, dt = dt)
 }
 
@@ -126,7 +126,7 @@ test_that(".edge_to_cell_map carries source_id on a union", {
     dt <- data.table::data.table(from = ids[e$a], to = ids[e$b],
                                  weight = e$weight)
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
     list(m = m, e = e, dt = dt, store = s)
 }
 .ep_ref <- function(m, from, to, w = rep(1, length(from))) {

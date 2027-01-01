@@ -254,10 +254,11 @@ setMethod("sourceWrite", signature("gDirSource", "giotto"),
 }
 
 .gdsrc_write_artifact <- function(p, data, store_type, meta = NULL, ...) {
-    dstore <- storeCreate(type = store_type)
-    uid <- dstore@uid
-    savepath <- .gdsrc_allocate_artifact_dir(p, uid = uid, create = TRUE)
-    dstore@path <- savepath # update save path
+    # allocate, then write in place
+    savepath <- .gdsrc_allocate_artifact_dir(p, create = TRUE)
+    uid <- names(savepath)
+    dstore <- storeCreate(path = unname(savepath), type = store_type,
+        uid = uid)
     dstore <- storeWrite(dstore, data, ...)
     # record hash of delayed representation
     hash <- .hash(storeRead(.store_nostate(dstore)))

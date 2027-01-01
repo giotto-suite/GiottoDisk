@@ -8,7 +8,7 @@ unionParquetEdgeStore(stores)
 }
 \arguments{
 \item{stores}{list of \link[=parquetEdgeStore-class]{parquetEdgeStore} objects with the same
-\code{type} and direction, and distinct node IDs.}
+direction and distinct node IDs.}
 }
 \value{
 A \link[=unionParquetEdgeStore-class]{unionParquetEdgeStore} object.

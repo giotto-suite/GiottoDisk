@@ -51,11 +51,10 @@ test_that("empty parquetEdgeStore is constructible without files on disk", {
 test_that("storeWrite(parquetEdgeStore, data.table) writes the edges only", {
     dt <- .tiny_undirected_dt()
     s <- storeCreate(type = "parquetEdgeStore")
-    s <- storeWrite(s, dt, type = "sNN", directed = FALSE)
+    s <- storeWrite(s, dt, directed = FALSE)
 
     expect_equal(s@n_cells, 5)
     expect_equal(s@n_edges, 7)
-    expect_equal(s@type, "sNN")
     expect_false(s@directed)
     # the node IDs are in the store, int_id i at position i
     expect_identical(s@node_ids, c("a", "b", "c", "d", "e"))
@@ -78,7 +77,7 @@ test_that("storeWrite(parquetEdgeStore, igraph) extracts edges + vertex universe
     g <- igraph::make_graph(c("a","b", "b","c", "c","a", "d","e"),
                             directed = FALSE)
     igraph::E(g)$weight <- c(0.5, 0.7, 0.9, 0.3)
-    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "sNN")
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g)
     expect_equal(s@n_cells, 5)        # a, b, c, d, e (including isolates none)
     expect_equal(s@n_edges, 4)
     # directed inferred from is_directed(g)
@@ -87,14 +86,14 @@ test_that("storeWrite(parquetEdgeStore, igraph) extracts edges + vertex universe
 
 test_that("storeWrite picks up directed from igraph::is_directed()", {
     g <- igraph::make_graph(c("a","b", "b","c"), directed = TRUE)
-    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "kNN")
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g)
     expect_true(s@directed)
 })
 
 test_that("node_universe arg preserves isolated vertices", {
     dt <- data.table::data.table(from = c("a","b"), to = c("b","c"))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-                    type = "spatial", directed = FALSE,
+                    directed = FALSE,
                     node_universe = c("a","b","c","d","e"))
     # n_cells = full universe even though d/e have no edges
     expect_equal(s@n_cells, 5)
@@ -105,7 +104,7 @@ test_that("node_universe arg preserves isolated vertices", {
 test_that("edgeDTInput(nodes =) keeps nodes without edges", {
     dt <- data.table::data.table(from = c("a","b"), to = c("b","c"))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-        edgeDTInput(dt, nodes = c("a","b","c","d")), type = "spatial")
+        edgeDTInput(dt, nodes = c("a","b","c","d")))
     expect_identical(s@node_ids, c("a","b","c","d"))
     expect_length(s@node_attrs, 0L)
 })
@@ -119,7 +118,7 @@ test_that("an igraph's vertex attributes round-trip as node attributes", {
     igraph::V(g)$kdist <- c(1.5, 2.5, 3.5, NA)
     igraph::V(g)$core <- c(TRUE, TRUE, FALSE, TRUE)
     igraph::E(g)$weight <- c(0.1, 0.2, 0.3)
-    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g, type = "sNN")
+    s <- storeWrite(storeCreate(type = "parquetEdgeStore"), g)
     expect_identical(s@node_attrs, c("kdist", "core"))
     # keyed by int_id under the store's own source_id; no ID column
     f <- list.files(file.path(s@path, "nodes", paste0("source_id=", s@uid)),
@@ -145,7 +144,7 @@ test_that("the nodes of a subset view carry their attributes", {
     dt <- .tiny_undirected_dt()
     nodes <- data.frame(node_id = c("a","b","c","d","e"), deg = c(3, 3, 3, 4, 1))
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-        edgeDTInput(dt, nodes = nodes), type = "sNN")
+        edgeDTInput(dt, nodes = nodes))
     sub <- s[c("b", "e")]
     n <- storeRead(sub, output = "nodes")
     expect_identical(n$node_id, c("b", "e"))  # e kept though it lost its edge
@@ -170,7 +169,7 @@ test_that("storeWrite via edgeDTInput escape hatch", {
     inp <- edgeDTInput(dt, from_col = "u", to_col = "v",
                        weight_col = "w")
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), inp,
-                    type = "kNN", directed = TRUE)
+                    directed = TRUE)
     expect_equal(s@n_edges, 3)
     r <- storeRead(s, output = "tibble")
     expect_setequal(names(r), c("from_id", "to_id", "weight"))
@@ -182,7 +181,7 @@ test_that("storeWrite via edgeDTInput escape hatch", {
 test_that("storeRead arrow returns a queryable arrow dataset with raw ints", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     a <- storeRead(s, output = "arrow")
     r <- dplyr::collect(a)
     expect_true(is.integer(r$from_id) || is.numeric(r$from_id))
@@ -200,7 +199,7 @@ test_that("storeRead arrow returns a queryable arrow dataset with raw ints", {
 test_that("storeRead arrowstream yields a nanoarrow stream of edge columns", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     st <- storeRead(s, output = "arrowstream")
     expect_s3_class(st, "nanoarrow_array_stream")
     expect_setequal(.stream_names(st), c("from_id", "to_id", "weight"))
@@ -214,7 +213,7 @@ test_that("storeRead arrowstream yields a nanoarrow stream of edge columns", {
 test_that("storeRead arrowstream honours minimal = FALSE", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     wide <- .stream_names(storeRead(s, output = "arrowstream", minimal = FALSE))
     narrow <- .stream_names(storeRead(s, output = "arrowstream"))
     expect_true(all(c("from_id", "to_id") %in% wide))
@@ -224,7 +223,7 @@ test_that("storeRead arrowstream honours minimal = FALSE", {
 test_that("storeRead arrowstream applies pending @ops", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     sub <- s[c("a", "b", "c")]
     expect_gt(length(sub@ops), 0L)
 
@@ -239,7 +238,7 @@ test_that("storeRead arrowstream applies pending @ops", {
 test_that("an arrowstream crosses into R arrow with the subset applied", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     sub <- s[c("a", "b", "c")]
 
     # a consumer on the arrow side of the C Data Interface
@@ -253,7 +252,7 @@ test_that("an arrowstream crosses into R arrow with the subset applied", {
 test_that("storeRead tibble gives char node IDs", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     r <- storeRead(s, output = "tibble")
     expect_s3_class(r, "data.table")
     expect_true(is.character(r$from_id))
@@ -263,7 +262,7 @@ test_that("storeRead tibble gives char node IDs", {
 test_that("storeRead igraph constructs with char V()$name and int internals", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     g <- storeRead(s, output = "igraph")
     expect_s3_class(g, "igraph")
     expect_setequal(igraph::V(g)$name, c("a","b","c","d","e"))
@@ -277,7 +276,7 @@ test_that("storeRead igraph constructs with char V()$name and int internals", {
 test_that("x[v_set] is induced subgraph (both endpoints in v_set)", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     sub <- s[c("a","b","c")]
     r <- storeRead(sub, output = "tibble")
     # only a-b, a-c, b-c qualify
@@ -289,7 +288,7 @@ test_that("x[v_set] is induced subgraph (both endpoints in v_set)", {
 test_that("undirected x[v_a, v_b] ORs both orientations", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     # in canonical storage, "a-d" lives as from=a, to=d.
     # Querying x[c("d"), c("a")] should still find it via OR.
     r <- storeRead(s[c("d"), c("a")], output = "tibble")
@@ -299,7 +298,7 @@ test_that("undirected x[v_a, v_b] ORs both orientations", {
 test_that("directed x[v_a, v_b] is strict (no orientation OR)", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_directed_dt(),
-                    type = "kNN", directed = TRUE)
+                    directed = TRUE)
     # Directed edges: a->b, a->c, b->c, c->a, c->d, d->a
     # x["a", "b"] should match a->b only
     r_ab <- storeRead(s["a", "b"], output = "tibble")
@@ -312,7 +311,7 @@ test_that("directed x[v_a, v_b] is strict (no orientation OR)", {
 test_that("x[, v] is to-endpoint filter; undirected matches either side", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     # Edges incident to "a" in the tiny DT: a-b, a-c, a-d  (3 edges)
     r <- storeRead(s[, "a"], output = "tibble")
     expect_equal(nrow(r), 3L)
@@ -323,7 +322,7 @@ test_that("x[, v] is to-endpoint filter; undirected matches either side", {
 test_that("named-arg form is equivalent to positional", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_directed_dt(),
-                    type = "kNN", directed = TRUE)
+                    directed = TRUE)
     r1 <- storeRead(s["a", "b"], output = "tibble")
     r2 <- storeRead(s[from = "a", to = "b"], output = "tibble")
     expect_equal(r1, r2)
@@ -332,7 +331,7 @@ test_that("named-arg form is equivalent to positional", {
 test_that("negate = TRUE returns complement", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     full <- storeRead(s, output = "tibble")
     induced <- storeRead(s[c("a","b","c")], output = "tibble")
     neg     <- storeRead(s[c("a","b","c"), negate = TRUE],
@@ -346,14 +345,14 @@ test_that("negate = TRUE returns complement", {
 test_that("spatIDs(parquetEdgeStore) returns full node universe when no subset", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     expect_setequal(spatIDs(s), c("a", "b", "c", "d", "e"))
 })
 
 test_that("spatIDs respects active subset (induced subgraph drops isolates)", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     # induced on {a,b,c,d} drops vertex e (only edge d-e leaves the subset)
     expect_setequal(spatIDs(s[c("a", "b", "c", "d")]),
                     c("a", "b", "c", "d"))
@@ -370,7 +369,7 @@ test_that("spatIDs on an empty parquetEdgeStore returns character(0)", {
 test_that("sourceAdopt(parquetEdgeStore) moves the store into the vault", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
                     .tiny_undirected_dt(),
-                    type = "sNN", directed = FALSE)
+                    directed = FALSE)
     gdir <- file.path(tempdir(), paste0("edge_adopt_", basename(tempfile())))
     on.exit(unlink(gdir, recursive = TRUE), add = TRUE)
     src <- gDirSource(path = gdir)
@@ -406,7 +405,7 @@ test_that("sourceWrite(gDirSource, data.table, store_type='parquetEdgeStore')", 
     src <- gDirSource(path = gdir)
     s <- sourceWrite(src, .tiny_undirected_dt(),
                      store_type = "parquetEdgeStore",
-                     type = "sNN", directed = FALSE)
+                     directed = FALSE)
     expect_s4_class(s, "parquetEdgeStore")
     expect_equal(s@n_cells, 5)
 })
@@ -507,7 +506,7 @@ test_that("sourceWrite(gDirSource, giotto) warns on cross-source", {
 test_that("as.igraph(parquetEdgeStore) matches storeRead(output = 'igraph')", {
     dt <- .tiny_undirected_dt()
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
 
     g <- igraph::as.igraph(s)
     expect_s3_class(g, "igraph")
@@ -524,7 +523,7 @@ test_that("as.igraph(parquetEdgeStore) forwards ... to storeRead", {
     dt <- .tiny_undirected_dt()
     dt[, distance := seq_len(.N)]
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
 
     expect_setequal(igraph::edge_attr_names(igraph::as.igraph(s)), "weight")
     expect_setequal(
@@ -539,7 +538,7 @@ test_that("as.igraph(parquetEdgeStore) forwards ... to storeRead", {
 test_that("as.data.table(parquetEdgeStore) returns the edge table as from/to", {
     dt <- .tiny_undirected_dt()
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
 
     out <- data.table::as.data.table(s)
     expect_s3_class(out, "data.table")
@@ -557,7 +556,7 @@ test_that("as.data.table(parquetEdgeStore) returns the edge table as from/to", {
 test_that("as.data.table(parquetEdgeStore) honours a pending subset", {
     dt <- .tiny_undirected_dt()
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"), dt,
-        type = "sNN", directed = FALSE)
+        directed = FALSE)
 
     sub <- s[c("a", "b", "c")]
     out <- data.table::as.data.table(sub)
@@ -666,7 +665,7 @@ test_that("show() reports the file honestly and flags the view", {
 
 test_that("a loaded store saved with a node file reads its IDs from it", {
     s <- storeWrite(storeCreate(type = "parquetEdgeStore"),
-                    .tiny_undirected_dt(), type = "sNN", directed = FALSE)
+                    .tiny_undirected_dt(), directed = FALSE)
     before <- storeRead(s, output = "tibble")
     # as GiottoDisk 0.0.0.10 saved it: a @nodes handle, IDs in a node file
     nodes <- file.path(s@path, "nodes", paste0("source_id=", s@uid))

@@ -38,7 +38,7 @@ setClass("unionParquetEdgeStore",
 #' `rbind2()` on two edge stores. A member that is a union without pending
 #' ops of its own contributes its members.
 #' @param stores list of [parquetEdgeStore-class] objects with the same
-#'   `type` and direction, and distinct node IDs.
+#'   direction and distinct node IDs.
 #' @return A [unionParquetEdgeStore-class] object.
 #' @family store constructors
 #' @export
@@ -56,12 +56,10 @@ unionParquetEdgeStore <- function(stores) {
             list(s)
         }
     }), recursive = FALSE)
-    for (sl in c("type", "directed")) {
-        v <- unique(lapply(stores, methods::slot, sl))
-        if (length(v) > 1L) {
-            stop(site, " members differ in ", sl, ": ",
-                toString(unlist(v)), call. = FALSE)
-        }
+    directed <- unique(vapply(stores, methods::slot, logical(1L), "directed"))
+    if (length(directed) > 1L) {
+        stop(site, " members differ in directed: ", toString(directed),
+            call. = FALSE)
     }
     node_ids <- unlist(lapply(stores, methods::slot, "node_ids"),
         use.names = FALSE)
@@ -88,8 +86,7 @@ unionParquetEdgeStore <- function(stores) {
         n_cells    = as.numeric(length(node_ids)),
         n_edges    = sum(vapply(stores, function(s) as.numeric(s@n_edges),
             numeric(1L))),
-        type       = stores[[1L]]@type,
-        directed   = stores[[1L]]@directed
+        directed   = directed
     )
 }
 
@@ -231,8 +228,8 @@ setMethod(".store_nostate", "unionParquetEdgeStore", function(x, ...) {
 
 setMethod("show", signature(object = "unionParquetEdgeStore"),
     function(object) {
-    cat(sprintf("<unionParquetEdgeStore> type=%s directed=%s, %d stores\n",
-        object@type, object@directed, length(object@stores)))
+    cat(sprintf("<unionParquetEdgeStore> directed=%s, %d stores\n",
+        object@directed, length(object@stores)))
     cat(sprintf("  on disk: %s nodes, %s edges\n",
         format(object@n_cells, big.mark = ","),
         format(object@n_edges, big.mark = ",")))

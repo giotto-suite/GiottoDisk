@@ -336,9 +336,8 @@ setMethod("storeRead", signature("h5adInput"), function(store, ...) {
 #' @description
 #' Wraps cell x cell graphs under `obsp/` of an `.h5ad` file for streaming
 #' into a [parquetEdgeStore-class]. With a distances matrix, its sparsity
-#' pattern is the edge set (a directed kNN) and the weight follows Giotto's
-#' rule for the network type: `1 / (1 + distance)` for kNN and sNN,
-#' `1 / distance` for spatial. Connectivities given as well are kept as a
+#' pattern is the edge set (a directed kNN) and the weight is `weight_fun` of
+#' the distance. Connectivities given as well are kept as a
 #' `connectivity` column (0 where they omit a kNN pair). With connectivities
 #' alone, the upper triangle is the edge set of an undirected graph and the
 #' stored value is the weight.
@@ -352,6 +351,10 @@ setClass("h5adEdgeInput", contains = "edgeInput")
 #' @param h5ad_path character. Path to the `.h5ad` file.
 #' @param connectivities_key,distances_key character or NULL. Keys under
 #'   `obsp/`. At least one is required.
+#' @param weight_fun function mapping distance to weight, as in
+#'   [GiottoClass::kNNNetworkParam()]. `NULL` (default) uses Giotto's rule for
+#'   the kind of graph: `1 / distance` when `distances_key` contains
+#'   "spatial", else `1 / (1 + distance)`.
 #' @param batch_records numeric or NULL. Edges per batch, sized as in
 #'   [h5adInput()].
 #' @return An `h5adEdgeInput` object.
@@ -360,7 +363,8 @@ setClass("h5adEdgeInput", contains = "edgeInput")
 h5adEdgeInput <- function(h5ad_path,
                           connectivities_key = NULL,
                           distances_key      = NULL,
-                          batch_records      = NULL) {
+                          batch_records      = NULL,
+                          weight_fun         = NULL) {
     stopifnot(file.exists(h5ad_path))
     if (is.null(connectivities_key) && is.null(distances_key)) {
         stop("[h5adEdgeInput] give connectivities_key, distances_key or both.",
@@ -385,12 +389,22 @@ h5adEdgeInput <- function(h5ad_path,
         }
     }
     directed <- !is.null(distances_key)
+    checkmate::assert_function(weight_fun, null.ok = TRUE)
+    if (is.null(weight_fun)) {
+        weight_fun <- if (any(grepl("spatial", distances_key,
+            ignore.case = TRUE))) {
+            function(d) 1 / d
+        } else {
+            function(d) 1 / (1 + d)
+        }
+    }
     new("h5adEdgeInput",
         path         = normalizePath(h5ad_path),
         params       = list(
             pattern  = if (directed) distances_key else connectivities_key,
             other    = if (directed) connectivities_key else NULL,
             directed = directed,
+            weight_fun = weight_fun,
             batch_records = batch_records),
         weight_col   = "weight",
         distance_col = if (directed) "distance"
@@ -410,9 +424,12 @@ h5adEdgeInput <- function(h5ad_path,
 #' @rdname storeWrite
 setMethod("storeWrite",
     signature(store = "parquetEdgeStore", data = "h5adEdgeInput"),
-    function(store, data, type = c("kNN", "sNN", "spatial"),
-             directed = data@params$directed, ...) {
-        type <- match.arg(type)
+    function(store, data, directed = data@params$directed, ...) {
+        # it used to choose the weights, so it is not ignored like other dots
+        if ("type" %in% ...names()) {
+            stop("[storeWrite(parquetEdgeStore, h5adEdgeInput)] `type` is not ",
+                "used; give h5adEdgeInput() a `weight_fun`", call. = FALSE)
+        }
         from_id <- to_id <- weight <- distance <- connectivity <- NULL  # NSE
         p <- data@params
 
@@ -437,8 +454,7 @@ setMethod("storeWrite",
             e <- if (p$directed) e[from_id != to_id] else e[from_id < to_id]
             data.table::setnames(e, "value", pat_col)
             if (p$directed) {
-                if (type == "spatial") e[, weight := 1 / distance]
-                else e[, weight := 1 / (1 + distance)]
+                e[, weight := p$weight_fun(distance)]
                 data.table::setcolorder(e, c("from_id", "to_id", "weight", "distance"))
             }
             if (!is.null(oth)) {
@@ -464,7 +480,6 @@ setMethod("storeWrite",
         store@node_ids <- as.character(nodes)
         store@n_cells  <- as.numeric(n)
         store@n_edges  <- as.numeric(n_edges)
-        store@type     <- type
         store@directed <- as.logical(directed)
         store
     }

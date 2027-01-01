@@ -45,10 +45,22 @@ getArtifactDumpDir <- function() {
     getOption("giottodisk.artifact_dump", file.path(tempdir(), "gdisk_dump"))
 }
 
-.dump_tempfile <- function() {
-    dir <- getArtifactDumpDir()
+# A store's path in the dump follows the vault layout, <dump>/<uid>/data, so a
+# dump pointed at a project (setArtifactDumpDir(gsrc)) holds a store where
+# adoption keeps it, and the store takes its uid from the path (.dump_uid()).
+.dump_tempfile <- function(uid = .make_uid()) {
+    dir <- file.path(getArtifactDumpDir(), uid)
     if (!dir.exists(dir)) dir.create(dir, recursive = TRUE)
-    tempfile(tmpdir = dir)
+    normalizePath(file.path(dir, "data"), mustWork = FALSE)
+}
+
+# The uid of a path in the dump's layout, <dump>/<uid>/data; NULL otherwise.
+.dump_uid <- function(path) {
+    if (length(path) != 1L || !identical(basename(path), "data")) return(NULL)
+    parent <- normalizePath(dirname(dirname(path)), mustWork = FALSE)
+    dump <- normalizePath(getArtifactDumpDir(), mustWork = FALSE)
+    if (!identical(parent, dump)) return(NULL)
+    basename(dirname(path))
 }
 
 # get number of rows in data

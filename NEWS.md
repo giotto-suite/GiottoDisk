@@ -1,9 +1,31 @@
-# GiottoDisk 0.0.0.28
+# GiottoDisk 0.0.0.33
 
 ## changes
-- Requires GiottoClass 0.8.24, whose verb generics and param families come from GiottoGenerics. Reinstall GiottoDisk after upgrading GiottoClass: its methods are not found until it is rebuilt.
+- Requires GiottoClass 0.8.30, whose verb generics and param families come from GiottoGenerics. Reinstall GiottoDisk after upgrading GiottoClass: its methods are not found until it is rebuilt.
 - The verbs are imported from GiottoGenerics, which GiottoClass no longer re-exports.
 - Its verb methods are no longer exported: exporting them also exported the generics, which put them back in what `library(GiottoDisk)` attaches. Dispatch is unchanged.
+
+# GiottoDisk 0.0.0.32
+
+## changes
+- A store created in the artifact dump is written at `<dump>/<uid>/data`, the vault's layout. With the dump pointed at a project (`setArtifactDumpDir(gsrc)`), saving registers the store where it is instead of moving it, so its path does not change.
+
+# GiottoDisk 0.0.0.31
+
+## changes
+- `parquetEdgeStore` no longer has a `type`: a store holds edges and whether they are directed, and the network object holding it says what kind it is. Writing one takes no `type`, and existing projects load as before.
+- `h5adEdgeInput()` takes `weight_fun`, as the network params do. By default a graph whose distances are named "spatial" is weighted `1 / distance` and others `1 / (1 + distance)`, which the `type` of the write used to choose.
+
+# GiottoDisk 0.0.0.29
+
+## changes
+- Snapshots are written with `qs2` when the qs2 package is installed (`method = "auto"`, the default), several times faster to write and read than gzip RDS, and as RDS otherwise. `method = "qs2"` or `"rds"` chooses, and both read as before. qs2 uses `GiottoUtils::determine_cores()` threads, set with `options(giotto.cores =)`.
+- A `giottoMulti` snapshot no longer holds a second copy of its samples: each sourced sample is read back from its own `<name>_<sample>` snapshot when the multi loads. Older multi snapshots load as before. A sample snapshot that a multi in the same project still holds can only be deleted with the multi.
+
+# GiottoDisk 0.0.0.28
+
+## bug fixes
+- A `giottoMulti` snapshot tags the multi's own network stores, which GiottoClass 0.8.24 writes to the multi's project when they are set, so `sourcePrune()` keeps them; one from outside the project is adopted, as a `giotto` snapshot does. Their networks used to stay in memory and in the snapshot file, over 1 GB for a 654k-cell multi.
 
 # GiottoDisk 0.0.0.27
 

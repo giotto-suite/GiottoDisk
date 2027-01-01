@@ -8,7 +8,7 @@
         weight = c(0.9, 0.7, 0.6, 0.8)
     )
     s <- storeCreate(type = "parquetEdgeStore")
-    storeWrite(s, dt, type = "sNN", directed = FALSE)
+    storeWrite(s, dt, directed = FALSE)
 }
 
 test_that("an edge store reads its node IDs with the prefix", {

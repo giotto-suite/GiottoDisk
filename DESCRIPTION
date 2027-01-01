@@ -1,7 +1,7 @@
 Package: GiottoDisk
 Type: Package
 Title: Disk backed representations for Giotto
-Version: 0.0.0.28
+Version: 0.0.0.33
 Authors@R: c(
     person("Ruben", "Dries", email = "rubendries@gmail.com",
 		 role = c("aut", "cre"), comment = c(ORCID = "0000-0001-7650-7754")),
@@ -25,7 +25,7 @@ Imports:
     digest,
     dplyr,
     Giotto (>= 4.3.10),
-    GiottoClass (>= 0.8.24),
+    GiottoClass (>= 0.8.30),
     GiottoGenerics (>= 0.2.0),
     GiottoUtils (>= 0.2.13),
     igraph,
@@ -33,6 +33,7 @@ Imports:
     Matrix,
     methods,
     nanoarrow,
+    parallel,
     rlang,
     terra,
     tilework
