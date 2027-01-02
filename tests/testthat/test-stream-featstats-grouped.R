@@ -24,7 +24,7 @@
 }
 
 .fsg <- function(pe, groups, stats = c("sum", "nnz")) {
-    GiottoClass::analyzeData(pe, Giotto::analyzeParam("feat_stats"),
+    GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("feat_stats"),
         groups = groups, stats = stats)
 }
 
@@ -198,7 +198,7 @@ test_that("an ungrouped pass is not windowed", {
     # No `stats =` here: the ungrouped verb has a fixed column contract and
     # rejects an accumulator selection.
     withr::local_options(list(giottodisk.chunk_size = 7L))
-    st <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("feat_stats"))
+    st <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("feat_stats"))
     expect_identical(called, 0L)
     expect_equal(st$total_expr, unname(Matrix::rowSums(mat)))
 })

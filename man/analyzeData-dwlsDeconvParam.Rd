@@ -25,7 +25,7 @@ a \code{data.table} of \code{cell_ID} and one proportion column per cell
 type, the same contract the in-memory method returns.
 }
 \description{
-\code{\link[GiottoClass:analyzeData]{GiottoClass::analyzeData()}} method for a \link[Giotto:dwlsDeconvParam-class]{Giotto::dwlsDeconvParam}
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} method for a \link[Giotto:dwlsDeconvParam-class]{Giotto::dwlsDeconvParam}
 on a disk-backed expression store. The store is narrowed to the signature
 features and read one window of cells at a time, so memory scales with the
 window, not with the number of spots. Needs the \pkg{spatialDWLS} package

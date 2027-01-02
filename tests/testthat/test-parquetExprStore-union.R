@@ -393,7 +393,7 @@ test_that("unionParquetExprStore: substores with queued ops are rejected", {
     pe1 <- .tiny_substore(prefix = "a", seed = 1)
     pe2 <- .tiny_substore(prefix = "b", seed = 2)
     # Pre-normalize pe1 so it has ops queued
-    pe1n <- GiottoClass::processData(pe1,
+    pe1n <- GiottoGenerics::processData(pe1,
         Giotto::normParam("library", scalefactor = 1e4))
     expect_length(pe1n@ops, 1L)
 
@@ -409,7 +409,7 @@ test_that("processData(unionParquetExprStore, libNorm) builds union-spanning sca
     pe1 <- .tiny_substore(prefix = "a", seed = 11, n_cells = 6L)
     pe2 <- .tiny_substore(prefix = "b", seed = 12, n_cells = 4L)
     u <- unionParquetExprStore(list(pe1, pe2))
-    u2 <- GiottoClass::processData(u,
+    u2 <- GiottoGenerics::processData(u,
         Giotto::normParam("library", scalefactor = 1e4))
 
     expect_length(u2@ops, 1L)
@@ -431,7 +431,7 @@ test_that("storeRead on union with norm @post_ops mutates value in place", {
     pe1 <- .tiny_substore(prefix = "a", seed = 21, n_cells = 5L)
     pe2 <- .tiny_substore(prefix = "b", seed = 22, n_cells = 4L)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library",
+        GiottoGenerics::processData(Giotto::normParam("library",
             scalefactor = 1e4))
 
     # tibble output applies @post_ops R-side; value is now normalized.
@@ -451,7 +451,7 @@ test_that("within-substore cell subset on union leaves the payload intact", {
     pe1 <- .tiny_substore(prefix = "a", seed = 31, n_cells = 6L)
     pe2 <- .tiny_substore(prefix = "b", seed = 32, n_cells = 5L)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library",
+        GiottoGenerics::processData(Giotto::normParam("library",
             scalefactor = 1e4))
     before <- u@ops[[1]]$factors
 
@@ -468,7 +468,7 @@ test_that("cross-substore cell subset on union keeps both vectors", {
     pe1 <- .tiny_substore(prefix = "a", seed = 41, n_cells = 6L)
     pe2 <- .tiny_substore(prefix = "b", seed = 42, n_cells = 5L)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library",
+        GiottoGenerics::processData(Giotto::normParam("library",
             scalefactor = 1e4))
 
     # cells 3 (from A) and 9 (= position 3 of B, since A has 6)
@@ -486,7 +486,7 @@ test_that("gene subset on union leaves the op chain unchanged (cell-axis op)", {
     pe1 <- .tiny_substore(prefix = "a", seed = 51, n_cells = 4L)
     pe2 <- .tiny_substore(prefix = "b", seed = 52, n_cells = 3L)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library",
+        GiottoGenerics::processData(Giotto::normParam("library",
             scalefactor = 1e4))
     before <- u@ops[[1]]$factors
 
@@ -501,9 +501,9 @@ test_that("union with norm + log chain records two ops in chain order", {
     pe1 <- .tiny_substore(prefix = "a", seed = 61, n_cells = 4L)
     pe2 <- .tiny_substore(prefix = "b", seed = 62, n_cells = 4L)
     u <- unionParquetExprStore(list(pe1, pe2)) |>
-        GiottoClass::processData(Giotto::normParam("library",
+        GiottoGenerics::processData(Giotto::normParam("library",
             scalefactor = 1e4)) |>
-        GiottoClass::processData(Giotto::normParam("log", base = 2,
+        GiottoGenerics::processData(Giotto::normParam("log", base = 2,
             offset = 1))
 
     # Two independent records in chain order, not one fused record.

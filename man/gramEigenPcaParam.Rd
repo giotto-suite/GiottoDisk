@@ -50,7 +50,7 @@ the condition number; when the predicted rel-err on d_k exceeds
 }
 \examples{
 # p <- gramEigenPcaParam(ncp = 30, feats_to_use = hvg_ids)
-# res <- reduceData(pes, p)
+# res <- GiottoGenerics::reduceData(pes, p)
 }
 \seealso{
 \code{\link[=storeChunkInfo]{storeChunkInfo()}} for how the passes are windowed and which

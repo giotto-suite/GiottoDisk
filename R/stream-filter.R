@@ -18,7 +18,6 @@ NULL
 # cell counts concatenate (substore cell_ids are disjoint).
 
 #' @rdname filterData
-#' @export
 setMethod("filterData",
     signature(x = "parquetExprBase", param = "filterParam"),
     function(x, param, ...) {

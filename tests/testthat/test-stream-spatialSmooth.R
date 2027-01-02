@@ -47,13 +47,13 @@ test_that("smoothing a store equals the in-memory result", {
     for (p in list(GiottoClass::spatialSmoothParam(smoothing = 0.6),
                    GiottoClass::spatialSmoothParam(),
                    GiottoClass::spatialSmoothParam(smoothing = 0.5, hops = 2L))) {
-        ref <- as.matrix(GiottoClass::processData(mem$x[feats, ], p,
+        ref <- as.matrix(GiottoGenerics::processData(mem$x[feats, ], p,
             network = mem$net))
         # one window, then windows small enough to need the network-order
         # rewrite of the (randomly ordered) cells
         for (cs in list(NULL, 12L)) {
             got <- withr::with_options(list(giottodisk.chunk_size = cs),
-                GiottoClass::processData(dsk$x[feats, ], p,
+                GiottoGenerics::processData(dsk$x[feats, ], p,
                     network = dsk$net))
             expect_s4_class(got, "parquetExprStore")
             gm <- .ss_mat(got)
@@ -68,10 +68,10 @@ test_that("feature correlation of a store equals cor()", {
     o <- .ss_objects()
     mem <- .ss_parts(o$mem)
     dsk <- .ss_parts(o$backed)
-    got <- GiottoClass::analyzeData(dsk$x, GiottoClass::featCorParam())
-    ref <- GiottoClass::analyzeData(mem$x, GiottoClass::featCorParam())
+    got <- GiottoGenerics::analyzeData(dsk$x, GiottoClass::featCorParam())
+    ref <- GiottoGenerics::analyzeData(mem$x, GiottoClass::featCorParam())
     expect_equal(got[rownames(ref), colnames(ref)], ref, tolerance = 1e-10)
-    expect_error(GiottoClass::analyzeData(dsk$x,
+    expect_error(GiottoGenerics::analyzeData(dsk$x,
         GiottoClass::featCorParam("spearman")), "pearson")
 })
 
@@ -105,10 +105,10 @@ test_that("correlation of smoothed values without storing them equals memory", {
     feats <- rownames(mem$x)[c(1:4, 21:25)]
     p <- GiottoClass::featCorParam(
         smooth = GiottoClass::spatialSmoothParam(smoothing = 0.7))
-    ref <- GiottoClass::analyzeData(mem$x[feats, ], p, network = mem$net)
+    ref <- GiottoGenerics::analyzeData(mem$x[feats, ], p, network = mem$net)
     for (cs in list(NULL, 12L)) {
         got <- withr::with_options(list(giottodisk.chunk_size = cs),
-            GiottoClass::analyzeData(dsk$x[feats, ], p, network = dsk$net))
+            GiottoGenerics::analyzeData(dsk$x[feats, ], p, network = dsk$net))
         expect_equal(got[feats, feats], ref[feats, feats], tolerance = 1e-10)
     }
 })

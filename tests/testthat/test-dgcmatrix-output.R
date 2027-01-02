@@ -28,7 +28,7 @@ test_that("storeRead(dgcmatrix) with norm @ops matches in-memory libnorm", {
     skip_if_not_installed("Giotto")
     m <- .dgc_mat(seed = 12)
     pe <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m)
-    pe <- GiottoClass::processData(pe,
+    pe <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
 
     out <- storeRead(pe, output = "dgcmatrix",
@@ -43,9 +43,9 @@ test_that("storeRead(dgcmatrix) with norm + log fuse applies log1p / log(base)",
     skip_if_not_installed("Giotto")
     m <- .dgc_mat(seed = 13)
     pe <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m)
-    pe <- GiottoClass::processData(pe,
+    pe <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
-    pe <- GiottoClass::processData(pe,
+    pe <- GiottoGenerics::processData(pe,
         Giotto::normParam("log", base = 2, offset = 1))
 
     out <- storeRead(pe, output = "dgcmatrix",
@@ -125,7 +125,7 @@ test_that("dgcmatrix output on unionParquetExprStore spans substores", {
     expect_equal(as.matrix(out), expected)
 
     # normalized union dgcmatrix
-    u_n <- GiottoClass::processData(u,
+    u_n <- GiottoGenerics::processData(u,
         Giotto::normParam("library", scalefactor = 1e4))
     out_n <- storeRead(u_n, output = "dgcmatrix",
         max_rows = 100, max_cols = 100)

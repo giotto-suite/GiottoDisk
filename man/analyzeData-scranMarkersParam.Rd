@@ -21,7 +21,7 @@ A \code{SimpleList} of \code{DataFrame}s, one per group, as
 \code{\link[scran]{findMarkers}} returns.
 }
 \description{
-\code{\link[GiottoClass:analyzeData]{GiottoClass::analyzeData()}} method for a \link[Giotto:scranMarkersParam-class]{Giotto::scranMarkersParam}
+\code{\link[GiottoGenerics:analyzeData]{GiottoGenerics::analyzeData()}} method for a \link[Giotto:scranMarkersParam-class]{Giotto::scranMarkersParam}
 on a disk-backed expression store.
 
 The per-group statistic pass is a grouped aggregate pushed into Acero, so

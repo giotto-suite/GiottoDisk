@@ -39,14 +39,14 @@ test_that("moran and geary match the in-memory object", {
     o <- .sac_objects()
     for (p in list(Giotto::spatAutoCorParam("moran"),
                    Giotto::spatAutoCorParam("geary"))) {
-        mem <- GiottoClass::analyzeData(o$mem, p)
-        got <- GiottoClass::analyzeData(o$backed, p)
+        mem <- GiottoGenerics::analyzeData(o$mem, p)
+        got <- GiottoGenerics::analyzeData(o$backed, p)
         got <- got[match(mem$feats, got$feats)]
         expect_equal(got$statistic, mem$statistic, label = p$method)
         expect_equal(got$p.value, mem$p.value, label = p$method)
     }
     expect_true(all(c("g28", "g29", "g30") %in%
-        head(GiottoClass::analyzeData(o$backed, Giotto::spatAutoCorParam("moran"))$feats, 3)))
+        head(GiottoGenerics::analyzeData(o$backed, Giotto::spatAutoCorParam("moran"))$feats, 3)))
 })
 
 test_that("binspect on continuous values agrees up to the binning", {
@@ -56,8 +56,8 @@ test_that("binspect on continuous values agrees up to the binning", {
     # a split or a rank cut can land one bin over
     for (rule in c("kmeans", "rank")) {
         p <- Giotto::spatAutoCorParam("binspect", bin_method = rule)
-        mem <- GiottoClass::analyzeData(o$mem, p)
-        got <- GiottoClass::analyzeData(o$backed, p)
+        mem <- GiottoGenerics::analyzeData(o$mem, p)
+        got <- GiottoGenerics::analyzeData(o$backed, p)
         got <- got[match(mem$feats, got$feats)]
         expect_gte(mean(got$statistic == mem$statistic), 0.9)
         expect_equal(got$statistic, mem$statistic, tolerance = 0.1)
@@ -77,8 +77,8 @@ test_that("the covariate null matches the in-memory object", {
     skip_if_not_installed("Giotto")
     o <- .sac_objects()
     p <- Giotto::spatAutoCorParam("moran", null = "covariate", n_groups = 4L)
-    mem <- GiottoClass::analyzeData(o$mem, p)
-    got <- GiottoClass::analyzeData(o$backed, p)
+    mem <- GiottoGenerics::analyzeData(o$mem, p)
+    got <- GiottoGenerics::analyzeData(o$backed, p)
     got <- got[match(mem$feats, got$feats)]
     expect_equal(got$statistic, mem$statistic)
     expect_equal(got$p.value, mem$p.value)

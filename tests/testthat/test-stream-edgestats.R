@@ -33,8 +33,8 @@ test_that("the store method reproduces the in-memory contract", {
     for (wt in c(FALSE, TRUE)) {
         p <- GiottoClass::edgeStatsParam(weighted = wt)
         .es_expect_contract(
-            GiottoClass::analyzeData(pe, p, network = f$store),
-            GiottoClass::analyzeData(f$m, p, network = f$net))
+            GiottoGenerics::analyzeData(pe, p, network = f$store),
+            GiottoGenerics::analyzeData(f$m, p, network = f$net))
     }
     expect_length(pe@ops, 0L)
 })
@@ -45,26 +45,26 @@ test_that("only edges with both ends in the view count", {
     cells <- c(2:25, 31L)
     p <- GiottoClass::edgeStatsParam()
     .es_expect_contract(
-        GiottoClass::analyzeData(pe[c(1L, 4L, 5L), cells], p, network = f$store),
-        GiottoClass::analyzeData(f$m[c(1L, 4L, 5L), cells], p, network = f$net))
+        GiottoGenerics::analyzeData(pe[c(1L, 4L, 5L), cells], p, network = f$store),
+        GiottoGenerics::analyzeData(f$m[c(1L, 4L, 5L), cells], p, network = f$net))
 })
 
 test_that("a union and a normalized chain give the in-memory contract", {
     f <- .es_fixture()
     u <- unionParquetExprStore(list(.es_pe(f$m[, 1:15]), .es_pe(f$m[, 16:40])))
     p <- GiottoClass::edgeStatsParam(weighted = TRUE)
-    .es_expect_contract(GiottoClass::analyzeData(u, p, network = f$store),
-                        GiottoClass::analyzeData(f$m, p, network = f$net))
+    .es_expect_contract(GiottoGenerics::analyzeData(u, p, network = f$store),
+                        GiottoGenerics::analyzeData(f$m, p, network = f$net))
 
     pe <- .es_pe(f$m) |>
-        GiottoClass::processData(Giotto::normParam("library", scalefactor = 100)) |>
-        GiottoClass::processData(Giotto::normParam("log", base = 2, offset = 1))
+        GiottoGenerics::processData(Giotto::normParam("library", scalefactor = 100)) |>
+        GiottoGenerics::processData(Giotto::normParam("log", base = 2, offset = 1))
     x <- f$m %*% Matrix::Diagonal(x = 100 / Matrix::colSums(f$m))
     x@x <- log2(x@x + 1)
     dimnames(x) <- dimnames(f$m)
     .es_expect_contract(
-        GiottoClass::analyzeData(pe, GiottoClass::edgeStatsParam(), network = f$store),
-        GiottoClass::analyzeData(x, GiottoClass::edgeStatsParam(), network = f$net))
+        GiottoGenerics::analyzeData(pe, GiottoClass::edgeStatsParam(), network = f$store),
+        GiottoGenerics::analyzeData(x, GiottoClass::edgeStatsParam(), network = f$net))
 })
 
 test_that("the multiply path for many degree classes agrees with the grouped one", {
@@ -82,10 +82,10 @@ test_that("the grouped attribute reproduces the in-memory one", {
     u <- unionParquetExprStore(list(.es_pe(f$m[, 1:15]), .es_pe(f$m[, 16:40])))
     for (wt in c(FALSE, TRUE)) {
         p <- GiottoClass::edgeStatsParam(weighted = wt)
-        ref <- attr(GiottoClass::analyzeData(f$m, p, network = f$net,
+        ref <- attr(GiottoGenerics::analyzeData(f$m, p, network = f$net,
             groups = grp), "grouped")
         for (x in list(.es_pe(f$m), u)) {
-            got <- attr(GiottoClass::analyzeData(x, p, network = f$store,
+            got <- attr(GiottoGenerics::analyzeData(x, p, network = f$store,
                 groups = rev(grp)), "grouped")
             expect_equal(got, ref)
         }
@@ -93,9 +93,9 @@ test_that("the grouped attribute reproduces the in-memory one", {
     sub_cells <- c(3:30)
     p <- GiottoClass::edgeStatsParam()
     expect_equal(
-        attr(GiottoClass::analyzeData(.es_pe(f$m)[, sub_cells], p,
+        attr(GiottoGenerics::analyzeData(.es_pe(f$m)[, sub_cells], p,
             network = f$store, groups = grp), "grouped"),
-        attr(GiottoClass::analyzeData(f$m[, sub_cells], p, network = f$net,
+        attr(GiottoGenerics::analyzeData(f$m[, sub_cells], p, network = f$net,
             groups = grp), "grouped"))
 })
 
@@ -110,7 +110,7 @@ test_that("a directed store's mutual pairs count once, at their mean weight", {
     pe <- .es_pe(f$m)
     for (wt in c(FALSE, TRUE)) {
         p <- GiottoClass::edgeStatsParam(weighted = wt)
-        .es_expect_contract(GiottoClass::analyzeData(pe, p, network = s),
-            GiottoClass::analyzeData(f$m, p, network = if (wt) mean_w else f$net))
+        .es_expect_contract(GiottoGenerics::analyzeData(pe, p, network = s),
+            GiottoGenerics::analyzeData(f$m, p, network = if (wt) mean_w else f$net))
     }
 })

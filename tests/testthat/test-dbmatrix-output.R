@@ -68,9 +68,9 @@ test_that("dbmatrix applies queued norm ops before renumbering", {
     skip_if_no_dbmatrix()
     skip_if_not_installed("Giotto")
     pe <- .dbm_store(.dbm_mat(seed = 35))
-    pe <- GiottoClass::processData(pe,
+    pe <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
-    pe <- GiottoClass::processData(pe,
+    pe <- GiottoGenerics::processData(pe,
         Giotto::normParam("log", base = 2, offset = 1))
     # the subset lands after the ops, so their on-disk-keyed payloads have
     # to join before positions change
@@ -157,9 +157,9 @@ test_that("dbmatrix applies demoted norm ops, payloads included", {
     pe1@cell_ids <- paste0("a_", pe1@cell_ids)
     pe2@cell_ids <- paste0("b_", pe2@cell_ids)
     u <- unionParquetExprStore(list(pe1, pe2))
-    u <- GiottoClass::processData(u,
+    u <- GiottoGenerics::processData(u,
         Giotto::normParam("library", scalefactor = 1e4))
-    u <- GiottoClass::processData(u,
+    u <- GiottoGenerics::processData(u,
         Giotto::normParam("log", base = 2, offset = 1))
     # the multiply carries a per-substore payload keyed by on-disk id
     u <- .pe_demote_ops(u, "multiply")

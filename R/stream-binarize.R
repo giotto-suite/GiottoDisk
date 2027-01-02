@@ -16,7 +16,6 @@ NULL
 # for instance.
 
 #' @rdname processData
-#' @export
 setMethod("processData",
     signature(x = "parquetExprBase", param = "binarizeThreshParam"),
     function(x, param, ...) {

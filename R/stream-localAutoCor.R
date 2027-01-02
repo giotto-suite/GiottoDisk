@@ -29,7 +29,7 @@ NULL
 #' @rdname analyzeData-localAutoCorParam
 #' @title Streaming local spatial autocorrelation
 #' @description
-#' [GiottoClass::analyzeData()] method for a [Giotto::localAutoCorParam-class]
+#' [GiottoGenerics::analyzeData()] method for a [Giotto::localAutoCorParam-class]
 #' on a disk-backed expression store: local Moran's I, Getis-Ord Gi or Gi*
 #' per cell and feature and its z-score, computed window by window over the
 #' spatial network with Giotto's [Giotto::local_autocor_values()], so the
@@ -44,7 +44,6 @@ NULL
 #' @importClassesFrom Giotto localAutoCorParam
 #' @importFrom Giotto local_autocor_values
 #' @importFrom GiottoClass spatialSmoothParam
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "localAutoCorParam"),
     function(x, param, ..., network) {

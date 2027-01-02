@@ -43,7 +43,7 @@ NULL
 #' @rdname analyzeData-scranMarkersParam
 #' @title Streaming pairwise marker detection
 #' @description
-#' [GiottoClass::analyzeData()] method for a [Giotto::scranMarkersParam-class]
+#' [GiottoGenerics::analyzeData()] method for a [Giotto::scranMarkersParam-class]
 #' on a disk-backed expression store.
 #'
 #' The per-group statistic pass is a grouped aggregate pushed into Acero, so
@@ -79,7 +79,6 @@ NULL
 #'   [storeChunkInfo()] for the memory bound on the statistic pass — this is a
 #'   grouped pass, so it always windows;
 #'   `vignette("expression_windows", package = "GiottoDisk")` covers why.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "scranMarkersParam"),
     function(x, param, ..., groups = NULL) {
@@ -175,7 +174,7 @@ setMethod("analyzeData",
 
     # `featStatsParam` is a class, not a constructor -- `analyzeParam()` is the
     # exported factory for the whole analyze-param family.
-    st <- GiottoClass::analyzeData(
+    st <- GiottoGenerics::analyzeData(
         pe, Giotto::analyzeParam("feat_stats"),
         groups = g, stats = c("sum", "sumsq")
     )

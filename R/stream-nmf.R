@@ -25,7 +25,6 @@ NULL
 
 #' @rdname reduceData
 #' @importClassesFrom Giotto nmfParam alsNmfParam autoNmfParam rcppmlNmfParam
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "autoNmfParam"),
     function(x, param, ...) {
@@ -45,7 +44,6 @@ setMethod("reduceData",
 )
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "rcppmlNmfParam"),
     function(x, param, ...) {
@@ -68,7 +66,6 @@ setMethod("reduceData",
 }
 
 #' @rdname reduceData
-#' @export
 setMethod("reduceData",
     signature(x = "parquetExprBase", param = "alsNmfParam"),
     function(x, param, ...) {

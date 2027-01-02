@@ -37,7 +37,6 @@ NULL
 # ---- libraryNormParam: compute & store JIT scale factors -------------------
 
 #' @rdname processData
-#' @export
 setMethod("processData",
     signature(x = "parquetExprBase", param = "libraryNormParam"),
     function(x, param, ...) {
@@ -76,7 +75,6 @@ setMethod("processData",
 # ---- logNormParam: set JIT log flag ----------------------------------------
 
 #' @rdname processData
-#' @export
 setMethod("processData",
     signature(x = "parquetExprBase", param = "logNormParam"),
     function(x, param, ...) {

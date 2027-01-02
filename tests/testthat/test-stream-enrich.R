@@ -111,9 +111,9 @@ test_that("streaming enrichment matches the in-memory method", {
     )
     for (nm in names(configs)) {
         p <- configs[[nm]]
-        streamed <- GiottoClass::analyzeData(pe, p, sign_matrix = sm)
+        streamed <- GiottoGenerics::analyzeData(pe, p, sign_matrix = sm)
         memory <- data.table::as.data.table(
-            GiottoClass::analyzeData(mm, p, sign_matrix = sm)
+            GiottoGenerics::analyzeData(mm, p, sign_matrix = sm)
         )
         data.table::setcolorder(memory, names(streamed))
 
@@ -134,11 +134,11 @@ test_that("streaming enrichment matches the in-memory method", {
     # tD has 3 markers and is dropped at the default threshold of 5; tB has 40
     # and survives it but not min_overlap_genes = 50. Both assertions above
     # would pass vacuously if the drop never happened.
-    d <- GiottoClass::analyzeData(pe, Giotto::enrichParam("PAGE",
+    d <- GiottoGenerics::analyzeData(pe, Giotto::enrichParam("PAGE",
         verbose = FALSE), sign_matrix = sm)
     expect_false("tD" %in% names(d))
     expect_true("tB" %in% names(d))
-    s <- GiottoClass::analyzeData(pe, Giotto::enrichParam("PAGE",
+    s <- GiottoGenerics::analyzeData(pe, Giotto::enrichParam("PAGE",
         min_overlap_genes = 50, verbose = FALSE), sign_matrix = sm)
     expect_false("tB" %in% names(s))
 })
@@ -245,8 +245,8 @@ test_that("streaming rank enrichment is close to the in-memory method", {
         for (out in c("original", "zscore")) {
             p <- Giotto::enrichParam("rank", ties_method = ties,
                                      output_enrichment = out)
-            streamed <- GiottoClass::analyzeData(pe, p, sign_matrix = rm_)
-            memory <- GiottoClass::analyzeData(m, p, sign_matrix = rm_)
+            streamed <- GiottoGenerics::analyzeData(pe, p, sign_matrix = rm_)
+            memory <- GiottoGenerics::analyzeData(m, p, sign_matrix = rm_)
             expect_identical(streamed$cell_ID, memory$cell_ID)
             for (cl in colnames(rm_)) {
                 expect_gt(cor(streamed[[cl]], memory[[cl]],
@@ -256,7 +256,7 @@ test_that("streaming rank enrichment is close to the in-memory method", {
     }
 
     expect_error(
-        GiottoClass::analyzeData(pe, Giotto::enrichParam("rank",
+        GiottoGenerics::analyzeData(pe, Giotto::enrichParam("rank",
             p_value = TRUE), sign_matrix = rm_),
         "not supported on a disk-backed store"
     )
@@ -291,8 +291,8 @@ test_that("streaming PAGE works whichever phase the chain is already in", {
     expect_length(pe_lazy@post_ops, 0L)
     expect_length(pe_post@post_ops, 1L)
 
-    a <- GiottoClass::analyzeData(pe_lazy, p, sign_matrix = sm)
-    b <- GiottoClass::analyzeData(pe_post, p, sign_matrix = sm)
+    a <- GiottoGenerics::analyzeData(pe_lazy, p, sign_matrix = sm)
+    b <- GiottoGenerics::analyzeData(pe_post, p, sign_matrix = sm)
 
     expect_identical(a$cell_ID, b$cell_ID)
     expect_identical(names(a), names(b))

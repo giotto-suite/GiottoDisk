@@ -15,7 +15,7 @@ test_that("analyzeData(parquetExprStore, cellStatsParam) matches reference", {
     ref_cell_total <- as.numeric(Matrix::colSums(mat))
     ref_cell_nfeat <- as.integer(Matrix::colSums(detect))
 
-    cs <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("cell_stats"))
+    cs <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("cell_stats"))
     cs <- cs[match(colnames(mat), cs$cells), ]
 
     expect_equal(cs$total_expr, ref_cell_total)
@@ -34,7 +34,7 @@ test_that("analyzeData(parquetExprStore, featStatsParam) matches reference", {
     ref_total <- as.numeric(Matrix::rowSums(mat))
     ref_ncell <- as.integer(Matrix::rowSums(detect))
 
-    fs <- GiottoClass::analyzeData(pe, Giotto::analyzeParam("feat_stats"))
+    fs <- GiottoGenerics::analyzeData(pe, Giotto::analyzeParam("feat_stats"))
     fs <- fs[match(rownames(mat), fs$feats), ]
 
     expect_equal(fs$total_expr,   ref_total)

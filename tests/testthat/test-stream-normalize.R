@@ -11,7 +11,7 @@ test_that("libraryNormParam appends a multiply op to @post_ops", {
     mat <- .rand_counts()
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
 
-    pe2 <- GiottoClass::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
+    pe2 <- GiottoGenerics::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
 
     libsz <- as.numeric(Matrix::colSums(mat))
     libsz[libsz == 0] <- 1
@@ -30,16 +30,16 @@ test_that("libraryNormParam scales to the median library size, as in memory", {
     mat <- .rand_counts(seed = 5)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
     p   <- Giotto::normParam("library", scalefactor = "median")
-    pe2 <- GiottoClass::processData(pe, p)
+    pe2 <- GiottoGenerics::processData(pe, p)
 
     libsz <- as.numeric(Matrix::colSums(mat))
     med <- stats::median(libsz[libsz > 0])
     libsz[libsz == 0] <- 1
     expect_equal(unname(pe2@ops[[1]]$factors[[pe@uid]]), unname(med / libsz))
-    mem <- suppressWarnings(GiottoClass::processData(mat, p))
+    mem <- suppressWarnings(GiottoGenerics::processData(mat, p))
     expect_equal(as.matrix(storeRead(pe2, "dgcmatrix")), as.matrix(mem),
         ignore_attr = TRUE)
-    expect_error(GiottoClass::processData(pe,
+    expect_error(GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = "mean")))
 })
 
@@ -49,8 +49,8 @@ test_that("logNormParam appends an independent log op", {
 
     mat <- .rand_counts(seed = 2)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
-    pe  <- GiottoClass::processData(pe, Giotto::normParam("log", base = 2, offset = 1))
+    pe  <- GiottoGenerics::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
+    pe  <- GiottoGenerics::processData(pe, Giotto::normParam("log", base = 2, offset = 1))
 
     # Two records in chain order, not one fused record.
     expect_length(pe@ops, 2L)
@@ -73,7 +73,7 @@ test_that("logNormParam works with no library normalization", {
 
     mat <- .rand_counts(seed = 3)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe, Giotto::normParam("log", base = 2, offset = 1))
+    pe  <- GiottoGenerics::processData(pe, Giotto::normParam("log", base = 2, offset = 1))
 
     expect_length(pe@ops, 1L)
     expect_equal(pe@ops[[1]]$type, "log")
@@ -88,9 +88,9 @@ test_that("logNormParam with offset != 1 errors clearly", {
     skip_if_not_installed("Giotto")
     mat <- .rand_counts(seed = 3)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
+    pe  <- GiottoGenerics::processData(pe, Giotto::normParam("library", scalefactor = 1e4))
     expect_error(
-        GiottoClass::processData(pe, Giotto::normParam("log", base = 2, offset = 0.5)),
+        GiottoGenerics::processData(pe, Giotto::normParam("log", base = 2, offset = 0.5)),
         "offset != 1"
     )
 })
@@ -100,11 +100,11 @@ test_that("libraryNormParam re-run appends rather than editing its own record", 
     skip_if_not_installed("Giotto")
     mat <- .rand_counts(seed = 6)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe,
+    pe  <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
-    pe  <- GiottoClass::processData(pe,
+    pe  <- GiottoGenerics::processData(pe,
         Giotto::normParam("log", base = 2, offset = 1))
-    pe  <- GiottoClass::processData(pe,
+    pe  <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 5e3))
 
     # Records are positional: the second library norm appends at the end of
@@ -166,7 +166,7 @@ test_that("cell subset on parquetExprStore slices scalef table", {
     skip_if_not_installed("Giotto")
     mat <- .rand_counts(seed = 7)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe,
+    pe  <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
     expect_length(pe@ops[[1]]$factors[[pe@uid]], ncol(mat))
 
@@ -190,7 +190,7 @@ test_that("gene subset on parquetExprStore preserves the factor payload", {
     skip_if_not_installed("Giotto")
     mat <- .rand_counts(seed = 8)
     pe  <- storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    pe  <- GiottoClass::processData(pe,
+    pe  <- GiottoGenerics::processData(pe,
         Giotto::normParam("library", scalefactor = 1e4))
     before <- pe@ops[[1]]$factors
 
@@ -247,9 +247,9 @@ test_that("norm and log ops compose in any order on both executors", {
 
     mk <- function() storeWrite(
         parquetExprStore(path = tempfile(fileext = ".parquet")), mat)
-    LN <- function(x) GiottoClass::processData(x,
+    LN <- function(x) GiottoGenerics::processData(x,
         Giotto::normParam("library", scalefactor = 1e4))
-    LG <- function(x) GiottoClass::processData(x,
+    LG <- function(x) GiottoGenerics::processData(x,
         Giotto::normParam("log", base = 2, offset = 1))
 
     cases <- list(
@@ -311,7 +311,7 @@ test_that("multiply: arrow lowering and R-side executor agree", {
         colnames(m) <- paste0(prefix, seq_len(n_cells))
         storeWrite(parquetExprStore(path = tempfile(fileext = ".parquet")), m)
     }
-    norm <- function(p) GiottoClass::processData(p,
+    norm <- function(p) GiottoGenerics::processData(p,
         Giotto::normParam("library", scalefactor = 6e3))
 
     pe <- mk_store(21L, 10L, "a")

@@ -28,8 +28,8 @@
 # the same kNN spatial network in memory and as an edge store
 .npca_net <- function(locs, k) {
     p <- function(out) GiottoClass::kNNNetworkParam(k = k, output = out)
-    list(mem = GiottoClass::createNetwork(locs, p("data.table")),
-        disk = GiottoClass::createNetwork(locs, p("parquet")))
+    list(mem = GiottoGenerics::createNetwork(locs, p("data.table")),
+        disk = GiottoGenerics::createNetwork(locs, p("parquet")))
 }
 
 .npca_same <- function(got, ref) {
@@ -48,12 +48,12 @@ test_that("neighborhoodPCAParam on a store equals the in-memory result", {
     for (agf in c(FALSE, TRUE)) {
         p <- Giotto::neighborhoodPCAParam(lambda = 0.8, k_geom = 6L,
             npcs = 5L, compute_agf = agf)
-        ref <- GiottoClass::reduceData(o$mem, p, spatial_locs = o$locs,
+        ref <- GiottoGenerics::reduceData(o$mem, p, spatial_locs = o$locs,
             network = net$mem)
         # one window, then windows small enough to need the local reorder
         for (cs in list(NULL, 12L)) {
             got <- withr::with_options(list(giottodisk.chunk_size = cs),
-                GiottoClass::reduceData(o$store, p, spatial_locs = o$locs,
+                GiottoGenerics::reduceData(o$store, p, spatial_locs = o$locs,
                     network = net$disk))
             .npca_same(got, ref)
         }
@@ -69,9 +69,9 @@ test_that("a feature subset of the store gives the subset's embedding", {
         compute_agf = TRUE)
     n6 <- .npca_net(o$locs, 6L)
     n9 <- .npca_net(o$locs, 9L)
-    ref <- GiottoClass::reduceData(o$mem[feats, ], p, spatial_locs = o$locs,
+    ref <- GiottoGenerics::reduceData(o$mem[feats, ], p, spatial_locs = o$locs,
         network = n6$mem, agf_network = n9$mem)
-    got <- GiottoClass::reduceData(o$store[feats, ], p, spatial_locs = o$locs,
+    got <- GiottoGenerics::reduceData(o$store[feats, ], p, spatial_locs = o$locs,
         network = n6$disk, agf_network = n9$disk)
     .npca_same(got, ref)
 })
@@ -114,12 +114,12 @@ test_that("an undirected network on a store equals the in-memory result", {
     p <- Giotto::neighborhoodPCAParam(lambda = 0.8, npcs = 4L,
         compute_agf = TRUE)
     dp <- function(out) GiottoClass::delaunayNetworkParam(output = out)
-    ref <- GiottoClass::reduceData(o$mem, p, spatial_locs = o$locs,
-        network = GiottoClass::createNetwork(o$locs, dp("igraph")))
-    disk <- GiottoClass::createNetwork(o$locs, dp("parquet"))
+    ref <- GiottoGenerics::reduceData(o$mem, p, spatial_locs = o$locs,
+        network = GiottoGenerics::createNetwork(o$locs, dp("igraph")))
+    disk <- GiottoGenerics::createNetwork(o$locs, dp("parquet"))
     expect_false(disk@directed)
     got <- withr::with_options(list(giottodisk.chunk_size = 12L),
-        GiottoClass::reduceData(o$store, p, spatial_locs = o$locs,
+        GiottoGenerics::reduceData(o$store, p, spatial_locs = o$locs,
             network = disk))
     .npca_same(got, ref)
 })

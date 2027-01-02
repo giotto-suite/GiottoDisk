@@ -22,7 +22,6 @@ NULL
 #' @rdname analyzeData
 #' @param network for an `edgeStatsParam`: the spatial network as a
 #'   `parquetEdgeStore`.
-#' @export
 setMethod("analyzeData",
     signature(x = "parquetExprBase", param = "edgeStatsParam"),
     function(x, param, ..., network, groups = NULL) {
